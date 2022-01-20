@@ -1,0 +1,189 @@
+#!/usr/bin/env ruby
+
+# require 'yaml'
+# require 'json'
+# require 'uri'
+# require 'tempfile'
+require 'logger'
+# require 'base64'
+# require 'open3'
+require 'thor'
+require 'active_support'
+
+require 'retag'
+
+UTIL = File.basename(__FILE__)
+
+class ShiftedLogger < ::Logger
+
+  def shift(spaces: 2, &block)
+    if block_given?
+      with_shift(spaces: spaces, &block)
+    else
+      @shift ||= 0
+      @shift += spaces
+    end
+  end
+
+  def unshift(spaces: 2)
+    @shift ||= 0
+    @shift -= spaces
+  end
+
+  def with_shift(spaces: 2)
+    shift(spaces: spaces)
+    yield
+  ensure
+    unshift(spaces: spaces)
+  end
+
+  def format_message(severity, datetime, progname, msg)
+    super(severity, datetime, progname, "#{' ' * (@shift || 0)}#{msg}")
+  end
+
+end
+
+$logger = ActiveSupport::TaggedLogging.new(ShiftedLogger.new(STDOUT))
+$logger.level = :debug
+
+# config = YAML.load_file('release.yml')
+# release = config['release']
+# services = config['services'].map{|(name, cfg)| Service.new(name, cfg, release)}
+
+# services.each do |srv|
+#   $logger.tagged(srv.name, srv.revision) do
+#     $logger.info "==> Releasing service #{srv.name} from #{srv.repo} at #{srv.branch}:"
+#     $logger.shift do
+#       #$logger.info "* Pulling service..."
+#       #srv.pull
+#       $logger.info "* Tagging service..."
+#       srv.release!
+#       #$logger.info "* Pushing service..."
+#       #srv.push
+#       #$logger.info "* Cleaning service..."
+#       #srv.rm
+#     end
+#   end
+# end
+
+# $logger.info "==> #{services.count} relesed as #{release}"
+
+ENV_PREFIX = 'RETAG'
+
+@opts = {
+  config:  ENV.fetch("#{ENV_PREFIX}_CONFIG", './release.yml'),
+  release: ENV.fetch("#{ENV_PREFIX}_RELEASE", nil)
+}
+
+class Cli < Thor
+
+  def self.exit_on_failure?
+    true
+  end
+
+  # class_option :plugin_gemname, default: ENV.fetch('PLUGIN_GEMNAME', 'unknown'),
+  #                               desc:    'Name of the current gem'
+  # class_option :service_image, default: ENV.fetch('SERVICE_IMAGE', 'tmpimage'),
+  #                              desc:    'Docker image name to build. Taken from SERVICE_IMAGE enviroment variable'
+  # class_option :service_tag, default: ENV.fetch('SERVICE_TAG', 'latest'),
+  #                            desc:    'Docker image tag to build. Taken from SERVICE_TAG enviroment variable'
+
+  desc 'version', 'Display version'
+  map %w[-v --version] => :version
+
+  def version
+    say Retag::VERSION
+  end
+
+  desc 'tag', 'Tag Docker image without downloading'
+  map %w[--tag] => :tag
+  option :image,  default:  ENV.fetch("#{ENV_PREFIX}_TAG_IMAGE", nil),
+                  required: true,
+                  desc:     "Env: #{ENV_PREFIX}_TAG_IMAGE. Full image to be tagged.  Ex: docker.rnds.pro/aggredator/service-uprid3:latest"
+
+  option :tag,    default:  ENV.fetch("#{ENV_PREFIX}_TAG_TAG", nil),
+                  required: true,
+                  desc:     "Env: #{ENV_PREFIX}_TAG_TAG. New tag."
+
+  option :suffix, default:  ENV.fetch("#{ENV_PREFIX}_TAG_SUFFIX", nil),
+                  required: false,
+                  desc:     "Env: #{ENV_PREFIX}_TAG_SUFFIX. Optional suffix added to image tag: <image>:<tag>[-<suffix>].
+      Example:
+      # retag tag --image=registry/image:0a4bfc5 --tag v1.2.3 --suffix stable is equivalent to
+      docker tag registry/image:0a4bfc5-stable registry/image:v1.2.3
+  "
+
+  def tag(*_args)
+    opts = options.to_h.dup
+    img, tag = opts['image'].split(':')
+    tag ||= 'latest'
+    tag = opts['suffix'].present? ? "#{tag}-#{opts['suffix']}" : tag
+
+    image = ::Retag::Image.new(img, tag)
+    image.retag!(opts['tag'])
+  end
+
+  desc 'build', 'Build backbone base service'
+  map %w[--build] => :build
+
+  # def build
+  #   current_gemspec = Dir['./*'].grep(/gemspec/).first
+  #   raise 'There is no *.gemspec in current folder' if current_gemspec.nil?
+
+  #   current_gemspec = File.absolute_path(current_gemspec)
+
+  #   current_spec = Gem::Specification.each.select {|s| s.loaded_from == current_gemspec }.first
+  #   raise "Can't load *.gemspec from #{current_gemspec.inspect}" if current_spec.nil?
+
+  #   ENV['PLUGIN_GEMNAME'] = options['plugin_gemname']
+  #   ENV['SERVICE_IMAGE'] = options['service_image']
+  #   ENV['SERVICE_TAG'] = options['service_tag']
+  #   ENV['CACHE_IMAGE'] = cache_image(options)
+
+  #   current_spec.metadata.each do |key, value|
+  #     if key.to_s.include?('env:')
+  #       ENV[key.gsub('env:', '').upcase] = value
+  #     elsif key.to_s == 'plugin_name'
+  #       ENV[key.upcase] = value
+  #     end
+  #   end
+  #   puts `docker-compose config`
+  #   exec 'docker-compose', 'build'
+  # end
+
+  private
+
+    def cache_image(opts)
+      "#{opts['service_image']}_cache:latest"
+    end
+
+end
+
+::Cli.start
+
+# puts ARGV.inspect
+
+# parser.parse!
+
+# puts ARGV.inspect
+
+# warn parser.help
+# exit 1
+
+# config = {
+#   services: [
+#     {core: {images: []}}
+#   ]
+# }
+
+# release=$(cat .release | head -n 1)
+
+# for line in "${services[@]}"; do
+#   module=$(echo $line | cut -f1 -d '|')
+#   repo=$(echo $line | cut -f2 -d '|')
+#   branch=$(echo $line | cut -f3 -d '|')
+
+#   echo "Tagging ${module} from ${branch} of ${repo}"
+#   git subtree push --prefix="src/${module}" "${repo}" "feature/otr"
+# done
+
