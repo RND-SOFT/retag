@@ -1,49 +1,12 @@
 #!/usr/bin/env ruby
 
-# require 'yaml'
-# require 'json'
-# require 'uri'
-# require 'tempfile'
-require 'logger'
-# require 'base64'
-# require 'open3'
 require 'thor'
-require 'active_support'
-
 require 'retag'
 
 UTIL = File.basename(__FILE__)
+ENV_PREFIX = 'RETAG'
 
-class ShiftedLogger < ::Logger
-
-  def shift(spaces: 2, &block)
-    if block_given?
-      with_shift(spaces: spaces, &block)
-    else
-      @shift ||= 0
-      @shift += spaces
-    end
-  end
-
-  def unshift(spaces: 2)
-    @shift ||= 0
-    @shift -= spaces
-  end
-
-  def with_shift(spaces: 2)
-    shift(spaces: spaces)
-    yield
-  ensure
-    unshift(spaces: spaces)
-  end
-
-  def format_message(severity, datetime, progname, msg)
-    super(severity, datetime, progname, "#{' ' * (@shift || 0)}#{msg}")
-  end
-
-end
-
-$logger = ActiveSupport::TaggedLogging.new(ShiftedLogger.new(STDOUT))
+$logger = ActiveSupport::TaggedLogging.new(Retag::Logger.new(STDOUT))
 $logger.level = :debug
 
 # config = YAML.load_file('release.yml')
@@ -68,7 +31,7 @@ $logger.level = :debug
 
 # $logger.info "==> #{services.count} relesed as #{release}"
 
-ENV_PREFIX = 'RETAG'
+
 
 @opts = {
   config:  ENV.fetch("#{ENV_PREFIX}_CONFIG", './release.yml'),
