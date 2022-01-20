@@ -19,7 +19,7 @@ Gem::Specification.new 'retag' do |spec|
   end
 
   spec.bindir = 'bin'
-  spec.executables = spec.files.grep(%r{\bin/}) {|f| File.basename(f) }
+  spec.executables   = spec.files.grep(%r{^bin/retag}) {|f| File.basename(f) }
   spec.require_paths = ['lib']
 
   spec.add_development_dependency 'bundler', '~> 2.2', '>= 2.2.1'
@@ -32,6 +32,7 @@ Gem::Specification.new 'retag' do |spec|
   spec.add_development_dependency 'webmock'
   
   spec.add_runtime_dependency 'activesupport', '~> 6.0'
+  spec.add_runtime_dependency 'colorize'
   spec.add_runtime_dependency 'json'
   spec.add_runtime_dependency 'thor'
   spec.add_runtime_dependency 'uri'

@@ -1,6 +1,8 @@
 #!/usr/bin/env ruby
 
+require 'yaml'
 require 'thor'
+require 'colorize'
 require 'retag'
 
 UTIL = File.basename(__FILE__)
@@ -31,13 +33,6 @@ $logger.level = :debug
 
 # $logger.info "==> #{services.count} relesed as #{release}"
 
-
-
-@opts = {
-  config:  ENV.fetch("#{ENV_PREFIX}_CONFIG", './release.yml'),
-  release: ENV.fetch("#{ENV_PREFIX}_RELEASE", nil)
-}
-
 class Cli < Thor
 
   def self.exit_on_failure?
@@ -60,6 +55,7 @@ class Cli < Thor
 
   desc 'tag', 'Tag Docker image without downloading'
   map %w[--tag] => :tag
+
   option :image,  default:  ENV.fetch("#{ENV_PREFIX}_TAG_IMAGE", nil),
                   required: true,
                   desc:     "Env: #{ENV_PREFIX}_TAG_IMAGE. Full image to be tagged.  Ex: docker.rnds.pro/aggredator/service-uprid3:latest"
@@ -86,33 +82,52 @@ class Cli < Thor
     image.retag!(opts['tag'])
   end
 
-  desc 'build', 'Build backbone base service'
-  map %w[--build] => :build
+  desc 'release', 'Release projects bundler from release.yml manifest'
+  map %w[--release] => :release
 
-  # def build
-  #   current_gemspec = Dir['./*'].grep(/gemspec/).first
-  #   raise 'There is no *.gemspec in current folder' if current_gemspec.nil?
+  option :config, default:  ENV.fetch("#{ENV_PREFIX}_RELEASE_CONFIG", './release.yml'),
+                  required: true,
+                  desc:     "Env: #{ENV_PREFIX}_RELEASE_CONFIG. Path to release manifest"
 
-  #   current_gemspec = File.absolute_path(current_gemspec)
+  option :name,   default:  ENV.fetch("#{ENV_PREFIX}_RELEASE_NAME", nil),
+                  required: false,
+                  desc:     "Env: #{ENV_PREFIX}_RELEASE_NAME. Name of the current release"
 
-  #   current_spec = Gem::Specification.each.select {|s| s.loaded_from == current_gemspec }.first
-  #   raise "Can't load *.gemspec from #{current_gemspec.inspect}" if current_spec.nil?
+  def release(*_args)
+    opts = options.to_h.dup
+    config = YAML.load_file(File.expand_path(opts['config']))
+    config['release'] = opts['name'] || config['release']
 
-  #   ENV['PLUGIN_GEMNAME'] = options['plugin_gemname']
-  #   ENV['SERVICE_IMAGE'] = options['service_image']
-  #   ENV['SERVICE_TAG'] = options['service_tag']
-  #   ENV['CACHE_IMAGE'] = cache_image(options)
+    release = config['release']
+    suffix = config['suffix']
 
-  #   current_spec.metadata.each do |key, value|
-  #     if key.to_s.include?('env:')
-  #       ENV[key.gsub('env:', '').upcase] = value
-  #     elsif key.to_s == 'plugin_name'
-  #       ENV[key.upcase] = value
-  #     end
-  #   end
-  #   puts `docker-compose config`
-  #   exec 'docker-compose', 'build'
-  # end
+    services = config['services'].map do|(name, cfg)| 
+      Retag::Service.new(name, cfg, release, suffix: cfg.fetch('suffix', suffix)) unless name.start_with?('.')
+    end.compact
+
+    services.each do |srv|
+      $logger.tagged(srv.name.colorize(:yellow), "#{srv.revision.colorize(mode: :bold)}@#{srv.branch}") do
+        $logger.info "#{'==>'.colorize(mode: :bold, color: :white)} Releasing service #{srv.name.colorize(:yellow)} from #{srv.repo} at #{srv.branch}:"
+        $logger.shift do
+          srv.images.each do |img|
+            $logger.info "Source image: #{img.full}"
+            newimg = img.retag!(release)
+            $logger.info "Release image: #{newimg.full}"
+          end
+          
+          #$logger.info "* Pulling service..."
+          #srv.pull
+          #$logger.info "* Tagging service..."
+          #srv.release!
+          #$logger.info "* Pushing service..."
+          #srv.push
+          #$logger.info "* Cleaning service..."
+          #srv.rm
+        end
+      end
+    end
+
+  end
 
   private
 
