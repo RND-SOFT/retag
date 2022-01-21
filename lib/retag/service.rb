@@ -1,15 +1,18 @@
+require 'active_support/core_ext/module/delegation'
+
 module Retag
   class Service
 
     include Retag::Utils
 
-    attr_reader :name, :config, :repo, :branch, :release, :suffix
+    attr_reader :name, :config, :repo, :release, :suffix
+
+    delegate :revision, :branch, to: :repo
 
     def initialize(name, config, release, suffix: )
       @name = name
       @config = config
-      @repo = config['repo']
-      @branch = config['branch']
+      @repo = Retag::Repo.new(config['repo'], config.fetch('branch', 'master'))
       @release = release
       @suffix = suffix
     end
@@ -17,33 +20,6 @@ module Retag
     def images
       @images ||= config['images'].map{|img| Retag::Image.new(img, revision, suffix: @suffix) }
     end
-
-    def pull
-      images.each(&:pull)
-    end
-
-    def push
-      images.each(&:push)
-    end
-
-    def rm
-      images.each(&:rm)
-    end
-
-    def release!(tag = release)
-      images.each do |image|
-        image.retag!(tag)
-      end
-    end
-
-    def revision
-      @revision ||= begin
-        rev, _name = cmd!("git ls-remote #{repo} #{branch}", capture: true).split("\n").select{|line| line["heads/#{branch}"] }.first.split
-        rev[0..7]
-      end
-    end
-
-
   end
 end
 

@@ -35,18 +35,6 @@ module Retag
       Image.new(image, newtag)
     end
 
-    def pull(img = full)
-      cmd!("docker pull -q #{img}")
-    end
-
-    def push(img = full)
-      cmd!("docker push -q #{img}")
-    end
-
-    def rm(img = full)
-      cmd!("docker rmi #{img}")
-    end
-
   end
 end
 
