@@ -92,12 +92,22 @@ class Cli < Thor
         $logger.info "#{'==>'.colorize(mode: :bold, color: :white)} Releasing service #{srv.name.colorize(mode: :bold)} from #{srv.repo.repo} at #{srv.branch.colorize(mode: :bold)}:".colorize(:green)
         $logger.shift do
           srv.images.each do |img|
-            $logger.info "Source image ".ljust(15) + "[#{img.tag.colorize(:yellow)}]: ".ljust(35) + img.full
-            newimg = img.retag!(release)
-            $logger.info "Release image ".ljust(15) + "[#{newimg.tag.colorize(:yellow)}]: ".ljust(35) + newimg.full
-            
-            $logger.info "Source rev ".ljust(15) + "[#{srv.revision.colorize(:yellow)}]: ".ljust(35) + srv.repo.repo
-            $logger.info "Release rev ".ljust(15) + "[#{release.colorize(:yellow)}]: ".ljust(35) + srv.repo.repo
+            $logger.info ">>> Image #{img.image}"
+
+            $logger.shift do
+              $logger.info "From ".ljust(5) + "[#{img.tag.colorize(:yellow)}]: ".ljust(35) + img.full
+              newimg = img.retag!(release)
+              $logger.info "To ".ljust(5) + "[#{newimg.tag.colorize(:yellow)}]: ".ljust(35) + newimg.full
+            end
+
+            $logger.info ">>> Repo #{srv.repo.repo}"
+
+            $logger.shift do
+              $logger.info "From ".ljust(5) + "[#{srv.revision.colorize(:yellow)}]: ".ljust(35) + "#{srv.repo.repo}~#{srv.revision}@#{srv.branch}"
+              newimg = img.retag!(release)
+              $logger.info "To ".ljust(5) + "[#{release.colorize(:yellow)}]: ".ljust(35) + "#{srv.repo.repo}~#{srv.revision}@#{release}"
+            end
+
             srv.repo.tag!(release, message: tag_message)
           end
         end
