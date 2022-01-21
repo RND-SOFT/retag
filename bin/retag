@@ -10,36 +10,51 @@ ENV_PREFIX = 'RETAG'
 $logger = ActiveSupport::TaggedLogging.new(Retag::Logger.new(STDOUT))
 $logger.level = :info
 
-class Cli < Thor
 
-  def self.exit_on_failure?
-    true
+
+class RepoCommand < Thor
+  desc "tag <project> <tag>", "Create tag in Gitlab project"
+  long_desc <<-LONGDESC
+  LONGDESC
+  option :force, default:  false,
+                 required: false,
+                 type:     :boolean,
+                 desc:     "Override Gitlab tag if exists"
+
+  option :ref,  default:  ENV.fetch("#{ENV_PREFIX}_TAG_REF", 'master'),
+                required: true,
+                type:     :string,
+                desc:     "Gtilab refspec from which create tag"
+
+  option :message,  default:  nil,
+                    type:     :string,
+                    desc:     "Tag message"
+
+  def tag(project, tag)
+    opts = options.to_h.dup
+    $logger.level = :debug if opts['verbose']
+
+    begin 
+      Gitlab.client.delete_tag(project, tag).inspect
+    rescue Gitlab::Error::NotFound
+      # Success: there is no such tag
+    end if opts['force']
+
+    puts Gitlab.client.create_tag(project, tag, options['ref'], options['message']).inspect
   end
-  
-  package_name "Retag is cli to manipulate docker images in handy way.
+end
 
-  # Gitlab authorization
-    Using GITLAB_API_ENDPOINT and GITLAB_API_PRIVATE_TOKEN environment variable used for authorization
-
-#{File.basename(__FILE__)}"
-
-  desc 'version', 'Display version'
-  map %w[-v --version] => :version
-
-  def version
-    say Retag::VERSION
-  end
-
-  desc 'tag', "Tag Docker image without downloading"
-  map %w[--tag] => :tag
-
+class DockerCommand < Thor
+  desc "tag", "Tag Docker image without downloading"
+  long_desc <<-LONGDESC
+  LONGDESC
   option :image,  default:  ENV.fetch("#{ENV_PREFIX}_TAG_IMAGE", nil),
                   required: true,
                   desc:     "Env: #{ENV_PREFIX}_TAG_IMAGE. Full image to be tagged.  Ex: docker.rnds.pro/aggredator/service-uprid3:latest"
 
   option :tag,    default:  ENV.fetch("#{ENV_PREFIX}_TAG_TAG", nil),
                   required: true,
-                  desc:     "Env: #{ENV_PREFIX}_TAG_TAG. New tag."
+                  desc:     "Env: #{ENV_PREFIX}_TAG_TAG. New tag"
 
   option :suffix, default:  ENV.fetch("#{ENV_PREFIX}_TAG_SUFFIX", nil),
                   required: false,
@@ -51,6 +66,8 @@ class Cli < Thor
 
   def tag(*_args)
     opts = options.to_h.dup
+    $logger.level = :debug if opts['verbose']
+
     img, tag = opts['image'].split(':')
     tag ||= 'latest'
     tag = opts['suffix'].present? ? "#{tag}-#{opts['suffix']}" : tag
@@ -59,10 +76,14 @@ class Cli < Thor
     image.retag!(opts['tag'])
   end
 
+end
 
-  desc 'release', 'Release projects bundler from release.yml manifest'
-  map %w[--release] => :release
+class ReleaseCommand < Thor
+  default_command :release
 
+  desc "release", "Release projects bundler from release.yml manifest"
+  long_desc <<-LONGDESC
+  LONGDESC
   option :config, default:  ENV.fetch("#{ENV_PREFIX}_RELEASE_CONFIG", './release.yml'),
                   required: true,
                   desc:     "Env: #{ENV_PREFIX}_RELEASE_CONFIG. Path to release manifest"
@@ -73,14 +94,17 @@ class Cli < Thor
 
   def release(*_args)
     opts = options.to_h.dup
+    $logger.level = :debug if opts['verbose']
+
     config = YAML.load_file(File.expand_path(opts['config']))
     config['release'] = opts['name'] || config['release']
 
     release = config['release'].to_s
     suffix = config['suffix']
+    branch = config['branch']
 
     services = config['services'].map do|(name, cfg)| 
-      Retag::Service.new(name, cfg, release, suffix: cfg.fetch('suffix', suffix)) unless name.start_with?('.')
+      Retag::Service.new(name, cfg, release, suffix: cfg.fetch('suffix', suffix), branch: cfg.fetch('branch', branch)) unless name.start_with?('.')
     end.compact
 
     tag_message = "Release #{release} at #{DateTime.now.iso8601}"
@@ -118,6 +142,39 @@ class Cli < Thor
 
   end
 
+end
+
+
+class Cli < Thor
+
+  def self.exit_on_failure?
+    true
+  end
+  
+  package_name "Retag is cli to manipulate docker images in handy way.
+
+  # Gitlab authorization
+    Using GITLAB_API_ENDPOINT and GITLAB_API_PRIVATE_TOKEN environment variable used for authorization
+
+#{File.basename(__FILE__)}"
+
+  class_option :verbose, type: :boolean
+
+  desc 'version', 'Display version'
+  map %w[-v --version] => :version
+
+  def version
+    say Retag::VERSION
+  end
+
+  desc "repo SUBCOMMAND ...ARGS", "Manage git repository stuffs"
+  subcommand "repo", RepoCommand
+
+  desc "docker SUBCOMMAND ...ARGS", "Manage docker stuffs"
+  subcommand "docker", DockerCommand
+
+  desc "release SUBCOMMAND ...ARGS", "Manage releases"
+  subcommand "release", ReleaseCommand
 end
 
 ::Cli.start

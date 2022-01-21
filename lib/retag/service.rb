@@ -9,10 +9,10 @@ module Retag
 
     delegate :revision, :branch, to: :repo
 
-    def initialize(name, config, release, suffix: )
+    def initialize(name, config, release, branch:, suffix:)
       @name = name
       @config = config
-      @repo = Retag::Repo.new(config['repo'], config.fetch('branch', 'master'))
+      @repo = Retag::Repo.new(config['repo'], branch)
       @release = release
       @suffix = suffix
     end
