@@ -32,10 +32,15 @@ module Retag
     def revision
       @revision ||= begin
         # "^{}" means  the object could be a tag. https://mirrors.edge.kernel.org/pub/software/scm/git/docs/gitrevisions.html#_specifying_revisions 
-        rev_name_pair = remote_refs(repo, branch+"^{}")
-        rev_name_pair ||= remote_refs(repo, branch)
+        # Example:
+        # git ls-remote git@gir.example.com:repo.git | grep release-latest
+        # 174cf2b6685df563e59c5cd0d367996fcf24f0ae        refs/tags/release-latest       <-- annotated tag itself
+        # 47208e276cd277896887417a383e05973278438c        refs/tags/release-latest^{}    <-- WE NEED: original commit tag is references to
+        rev_name_pair = remote_refs(repo, branch+"^{}") # try to find commit tag is references to
+        rev_name_pair ||= remote_refs(repo, branch)     # try to find simple branch or commit
 
-        raise "There is no #{branch} revision at #{repo}" if rev_name_pair.nil?
+        raise "There is no '#{branch}' revision at #{repo}" if rev_name_pair.nil?
+
         rev, _name = rev_name_pair.split
         rev[0..7]
       end

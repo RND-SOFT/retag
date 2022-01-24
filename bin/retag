@@ -1,6 +1,7 @@
 #!/usr/bin/env ruby
 
 require 'yaml'
+require 'erb'
 require 'thor'
 require 'colorize'
 require 'retag'
@@ -40,7 +41,30 @@ class RepoCommand < Thor
       # Success: there is no such tag
     end if opts['force']
 
+    $logger.info ">>> Repo #{project}"
+    $logger.info "  From ".ljust(5) + "[#{options['ref'].colorize(:yellow)}]".ljust(35)
+    $logger.info "  To ".ljust(5) + "[#{tag.colorize(:yellow)}]".ljust(35)
+
     puts Gitlab.client.create_tag(project, tag, options['ref'], options['message']).inspect
+  end
+
+  desc "release <project> <tag>", "Create tag in Gitlab project"
+  long_desc <<-LONGDESC
+  LONGDESC
+
+  option :ref,  default:  ENV.fetch("#{ENV_PREFIX}_RELEASE_REF", 'master'),
+                required: true,
+                type:     :string,
+                desc:     "Gtilab refspec from which create tag"
+
+  option :description,  default:  nil,
+                        type:     :string,
+                        desc:     "description Markdown"
+  def release(project, tag)
+    $logger.info ">>> Repo #{project}"
+    $logger.info "  From ".ljust(5) + "[#{options['ref'].colorize(:yellow)}]".ljust(35)
+    $logger.info "  To ".ljust(5) + "[#{tag.colorize(:yellow)}]".ljust(35)
+    Gitlab.client.create_project_release(project, name: tag, tag_name: tag, description: options['description']&.strip, ref: options['ref'])
   end
 end
 
@@ -73,7 +97,11 @@ class DockerCommand < Thor
     tag = opts['suffix'].present? ? "#{tag}-#{opts['suffix']}" : tag
 
     image = ::Retag::Image.new(img, tag)
-    image.retag!(opts['tag'])
+
+    $logger.info ">>> Image #{img.image}"
+    $logger.info "  From ".ljust(5) + "[#{image.tag.colorize(:yellow)}]: ".ljust(35) + image.full
+    newimg = image.retag!(opts['tag'])
+    $logger.info "  To ".ljust(5) + "[#{newimg.tag.colorize(:yellow)}]: ".ljust(35) + newimg.full
   end
 
 end
@@ -92,24 +120,31 @@ class ReleaseCommand < Thor
                   required: false,
                   desc:     "Env: #{ENV_PREFIX}_RELEASE_NAME. Name of the current release"
 
+  option :manifest, default:  './manifest.md',
+                    required: false,
+                    type:     :string,
+                    desc:     "Output file for Markdown manifest of the release"
+
   def release(*_args)
     opts = options.to_h.dup
     $logger.level = :debug if opts['verbose']
 
-    config = YAML.load_file(File.expand_path(opts['config']))
+    config = YAML.load(ERB.new(File.read(File.expand_path(opts['config']))).result)
     config['release'] = opts['name'] || config['release']
 
     release = config['release'].to_s
-    suffix = config['suffix']
-    branch = config['branch']
+    suffix = config['default-suffix']
+    branch = config['default-branch']
 
-    services = config['services'].map do|(name, cfg)| 
+    services = config['services'].map do|(name, cfg)|
       Retag::Service.new(name, cfg, release, suffix: cfg.fetch('suffix', suffix), branch: cfg.fetch('branch', branch)) unless name.start_with?('.')
     end.compact
 
     tag_message = "Release #{release} at #{DateTime.now.iso8601}"
 
     $logger.info "*** Starting '#{tag_message.colorize(mode: :bold)}'...".colorize(:cyan)
+
+    markdown = "## Services\n\n"
 
     services.each do |srv|
       $logger.tagged(srv.name.colorize(:yellow), "#{srv.revision.colorize(mode: :bold)}@#{srv.branch}") do
@@ -122,21 +157,27 @@ class ReleaseCommand < Thor
               $logger.info "From ".ljust(5) + "[#{img.tag.colorize(:yellow)}]: ".ljust(35) + img.full
               newimg = img.retag!(release)
               $logger.info "To ".ljust(5) + "[#{newimg.tag.colorize(:yellow)}]: ".ljust(35) + newimg.full
+
+              markdown += "* **Name**: `#{srv.name}`<br>**Version**: #{img.tag}<br>**Image**: #{newimg.full}\n"
             end
 
             $logger.info ">>> Repo #{srv.repo.repo}"
 
             $logger.shift do
               $logger.info "From ".ljust(5) + "[#{srv.revision.colorize(:yellow)}]: ".ljust(35) + "#{srv.repo.repo}~#{srv.revision}@#{srv.branch}"
-              newimg = img.retag!(release)
+              srv.repo.tag!(release, message: tag_message)
               $logger.info "To ".ljust(5) + "[#{release.colorize(:yellow)}]: ".ljust(35) + "#{srv.repo.repo}~#{srv.revision}@#{release}"
             end
-
-            srv.repo.tag!(release, message: tag_message)
+            
           end
         end
       end
     end
+
+    File.write(opts['manifest'], markdown.strip)
+
+
+
 
     $logger.info "*** Completed '#{tag_message.colorize(mode: :bold)}'".colorize(:cyan)
 
