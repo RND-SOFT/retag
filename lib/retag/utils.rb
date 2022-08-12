@@ -10,7 +10,7 @@ module Retag
       tag = $cmdnum.to_s.rjust(3, '0')
       output = ''
 
-      logger.tagged("CMD#{tag}") { logger.debug cmd }
+      logger.tagged("CMD#{tag}".colorize(:light_black)) { logger.debug cmd.colorize(:light_black) }
 
       code = Open3.popen3(cmd) do |stdin, stdout, stderr, thr|
         stdin.close_write

@@ -1,72 +1,84 @@
 #!/usr/bin/env ruby
 
+require 'yaml'
+require 'erb'
 require 'thor'
+require 'colorize'
 require 'retag'
 
-UTIL = File.basename(__FILE__)
 ENV_PREFIX = 'RETAG'
 
 $logger = ActiveSupport::TaggedLogging.new(Retag::Logger.new(STDOUT))
-$logger.level = :debug
-
-# config = YAML.load_file('release.yml')
-# release = config['release']
-# services = config['services'].map{|(name, cfg)| Service.new(name, cfg, release)}
-
-# services.each do |srv|
-#   $logger.tagged(srv.name, srv.revision) do
-#     $logger.info "==> Releasing service #{srv.name} from #{srv.repo} at #{srv.branch}:"
-#     $logger.shift do
-#       #$logger.info "* Pulling service..."
-#       #srv.pull
-#       $logger.info "* Tagging service..."
-#       srv.release!
-#       #$logger.info "* Pushing service..."
-#       #srv.push
-#       #$logger.info "* Cleaning service..."
-#       #srv.rm
-#     end
-#   end
-# end
-
-# $logger.info "==> #{services.count} relesed as #{release}"
+$logger.level = :info
 
 
 
-@opts = {
-  config:  ENV.fetch("#{ENV_PREFIX}_CONFIG", './release.yml'),
-  release: ENV.fetch("#{ENV_PREFIX}_RELEASE", nil)
-}
+class RepoCommand < Thor
+  desc "tag <project> <tag>", "Create tag in Gitlab project"
+  long_desc <<-LONGDESC
+  LONGDESC
+  option :force, default:  false,
+                 required: false,
+                 type:     :boolean,
+                 desc:     "Override Gitlab tag if exists"
 
-class Cli < Thor
+  option :ref,  default:  ENV.fetch("#{ENV_PREFIX}_TAG_REF", 'master'),
+                required: true,
+                type:     :string,
+                desc:     "Gtilab refspec from which create tag"
 
-  def self.exit_on_failure?
-    true
+  option :message,  default:  nil,
+                    type:     :string,
+                    desc:     "Tag message"
+
+  def tag(project, tag)
+    opts = options.to_h.dup
+    $logger.level = :debug if opts['verbose']
+
+    begin 
+      Gitlab.client.delete_tag(project, tag).inspect
+    rescue Gitlab::Error::NotFound
+      # Success: there is no such tag
+    end if opts['force']
+
+    $logger.info ">>> Repo #{project}"
+    $logger.info "  From ".ljust(5) + "[#{options['ref'].colorize(:yellow)}]".ljust(35)
+    $logger.info "  To ".ljust(5) + "[#{tag.colorize(:yellow)}]".ljust(35)
+
+    puts Gitlab.client.create_tag(project, tag, options['ref'], options['message']).inspect
   end
 
-  # class_option :plugin_gemname, default: ENV.fetch('PLUGIN_GEMNAME', 'unknown'),
-  #                               desc:    'Name of the current gem'
-  # class_option :service_image, default: ENV.fetch('SERVICE_IMAGE', 'tmpimage'),
-  #                              desc:    'Docker image name to build. Taken from SERVICE_IMAGE enviroment variable'
-  # class_option :service_tag, default: ENV.fetch('SERVICE_TAG', 'latest'),
-  #                            desc:    'Docker image tag to build. Taken from SERVICE_TAG enviroment variable'
+  desc "release <project> <tag>", "Create tag in Gitlab project"
+  long_desc <<-LONGDESC
+  LONGDESC
 
-  desc 'version', 'Display version'
-  map %w[-v --version] => :version
+  option :ref,  default:  ENV.fetch("#{ENV_PREFIX}_RELEASE_REF", 'master'),
+                required: true,
+                type:     :string,
+                desc:     "Gtilab refspec from which create tag"
 
-  def version
-    say Retag::VERSION
+  option :description,  default:  nil,
+                        type:     :string,
+                        desc:     "description Markdown"
+  def release(project, tag)
+    $logger.info ">>> Repo #{project}"
+    $logger.info "  From ".ljust(5) + "[#{options['ref'].colorize(:yellow)}]".ljust(35)
+    $logger.info "  To ".ljust(5) + "[#{tag.colorize(:yellow)}]".ljust(35)
+    Gitlab.client.create_project_release(project, name: tag, tag_name: tag, description: options['description']&.strip, ref: options['ref'])
   end
+end
 
-  desc 'tag', 'Tag Docker image without downloading'
-  map %w[--tag] => :tag
+class DockerCommand < Thor
+  desc "tag", "Tag Docker image without downloading"
+  long_desc <<-LONGDESC
+  LONGDESC
   option :image,  default:  ENV.fetch("#{ENV_PREFIX}_TAG_IMAGE", nil),
                   required: true,
                   desc:     "Env: #{ENV_PREFIX}_TAG_IMAGE. Full image to be tagged.  Ex: docker.rnds.pro/aggredator/service-uprid3:latest"
 
   option :tag,    default:  ENV.fetch("#{ENV_PREFIX}_TAG_TAG", nil),
                   required: true,
-                  desc:     "Env: #{ENV_PREFIX}_TAG_TAG. New tag."
+                  desc:     "Env: #{ENV_PREFIX}_TAG_TAG. New tag"
 
   option :suffix, default:  ENV.fetch("#{ENV_PREFIX}_TAG_SUFFIX", nil),
                   required: false,
@@ -78,75 +90,132 @@ class Cli < Thor
 
   def tag(*_args)
     opts = options.to_h.dup
+    $logger.level = :debug if opts['verbose']
+
     img, tag = opts['image'].split(':')
     tag ||= 'latest'
     tag = opts['suffix'].present? ? "#{tag}-#{opts['suffix']}" : tag
 
     image = ::Retag::Image.new(img, tag)
-    image.retag!(opts['tag'])
+
+    $logger.info ">>> Image #{image.image}"
+    $logger.info "  From ".ljust(5) + "[#{image.tag.colorize(:yellow)}]: ".ljust(35) + image.full
+    newimg = image.retag!(opts['tag'])
+    $logger.info "  To ".ljust(5) + "[#{newimg.tag.colorize(:yellow)}]: ".ljust(35) + newimg.full
   end
-
-  desc 'build', 'Build backbone base service'
-  map %w[--build] => :build
-
-  # def build
-  #   current_gemspec = Dir['./*'].grep(/gemspec/).first
-  #   raise 'There is no *.gemspec in current folder' if current_gemspec.nil?
-
-  #   current_gemspec = File.absolute_path(current_gemspec)
-
-  #   current_spec = Gem::Specification.each.select {|s| s.loaded_from == current_gemspec }.first
-  #   raise "Can't load *.gemspec from #{current_gemspec.inspect}" if current_spec.nil?
-
-  #   ENV['PLUGIN_GEMNAME'] = options['plugin_gemname']
-  #   ENV['SERVICE_IMAGE'] = options['service_image']
-  #   ENV['SERVICE_TAG'] = options['service_tag']
-  #   ENV['CACHE_IMAGE'] = cache_image(options)
-
-  #   current_spec.metadata.each do |key, value|
-  #     if key.to_s.include?('env:')
-  #       ENV[key.gsub('env:', '').upcase] = value
-  #     elsif key.to_s == 'plugin_name'
-  #       ENV[key.upcase] = value
-  #     end
-  #   end
-  #   puts `docker-compose config`
-  #   exec 'docker-compose', 'build'
-  # end
-
-  private
-
-    def cache_image(opts)
-      "#{opts['service_image']}_cache:latest"
-    end
 
 end
 
+class ReleaseCommand < Thor
+  default_command :release
+
+  desc "release", "Release projects bundler from release.yml manifest"
+  long_desc <<-LONGDESC
+  LONGDESC
+  option :config, default:  ENV.fetch("#{ENV_PREFIX}_RELEASE_CONFIG", './release.yml'),
+                  required: true,
+                  desc:     "Env: #{ENV_PREFIX}_RELEASE_CONFIG. Path to release manifest"
+
+  option :name,   default:  ENV.fetch("#{ENV_PREFIX}_RELEASE_NAME", nil),
+                  required: false,
+                  desc:     "Env: #{ENV_PREFIX}_RELEASE_NAME. Name of the current release"
+
+  option :manifest, default:  './manifest.md',
+                    required: false,
+                    type:     :string,
+                    desc:     "Output file for Markdown manifest of the release"
+
+  def release(*_args)
+    opts = options.to_h.dup
+    $logger.level = :debug if opts['verbose']
+
+    config = YAML.load(ERB.new(File.read(File.expand_path(opts['config']))).result)
+    config['release'] = opts['name'] || config['release']
+
+    release = config['release'].to_s
+    suffix = config['default-suffix']
+    branch = config['default-branch']
+
+    services = config['services'].map do|(name, cfg)|
+      Retag::Service.new(name, cfg, release, suffix: cfg.fetch('suffix', suffix), branch: cfg.fetch('branch', branch)) unless name.start_with?('.')
+    end.compact
+
+    tag_message = "Release #{release} at #{DateTime.now.iso8601}"
+
+    $logger.info "*** Starting '#{tag_message.colorize(mode: :bold)}'...".colorize(:cyan)
+
+    markdown = "## Services\n\n"
+
+    services.each do |srv|
+      $logger.tagged(srv.name.colorize(:yellow), "#{srv.revision.colorize(mode: :bold)}@#{srv.branch}") do
+        $logger.info "#{'==>'.colorize(mode: :bold, color: :white)} Releasing service #{srv.name.colorize(mode: :bold)} from #{srv.repo.repo} at #{srv.branch.colorize(mode: :bold)}:".colorize(:green)
+        $logger.shift do
+          srv.images.each do |img|
+            $logger.info ">>> Image #{img.image}"
+
+            $logger.shift do
+              $logger.info "From ".ljust(5) + "[#{img.tag.colorize(:yellow)}]: ".ljust(35) + img.full
+              newimg = img.retag!(release)
+              $logger.info "To ".ljust(5) + "[#{newimg.tag.colorize(:yellow)}]: ".ljust(35) + newimg.full
+
+              markdown += "* **Name**: `#{srv.name}`<br>**Version**: #{img.tag}<br>**Image**: #{newimg.full}\n"
+            end
+
+            $logger.info ">>> Repo #{srv.repo.repo}"
+
+            $logger.shift do
+              $logger.info "From ".ljust(5) + "[#{srv.revision.colorize(:yellow)}]: ".ljust(35) + "#{srv.repo.repo}~#{srv.revision}@#{srv.branch}"
+              srv.repo.tag!(release, message: tag_message)
+              $logger.info "To ".ljust(5) + "[#{release.colorize(:yellow)}]: ".ljust(35) + "#{srv.repo.repo}~#{srv.revision}@#{release}"
+            end
+            
+          end
+        end
+      end
+    end
+
+    File.write(opts['manifest'], markdown.strip)
+
+
+
+
+    $logger.info "*** Completed '#{tag_message.colorize(mode: :bold)}'".colorize(:cyan)
+
+  end
+
+end
+
+
+class Cli < Thor
+
+  def self.exit_on_failure?
+    true
+  end
+  
+  package_name "Retag is cli to manipulate docker images in handy way.
+
+  # Gitlab authorization
+    Using GITLAB_API_ENDPOINT and GITLAB_API_PRIVATE_TOKEN environment variable used for authorization
+
+#{File.basename(__FILE__)}"
+
+  class_option :verbose, type: :boolean
+
+  desc 'version', 'Display version'
+  map %w[-v --version] => :version
+
+  def version
+    say Retag::VERSION
+  end
+
+  desc "repo SUBCOMMAND ...ARGS", "Manage git repository stuffs"
+  subcommand "repo", RepoCommand
+
+  desc "docker SUBCOMMAND ...ARGS", "Manage docker stuffs"
+  subcommand "docker", DockerCommand
+
+  desc "release SUBCOMMAND ...ARGS", "Manage releases"
+  subcommand "release", ReleaseCommand
+end
+
 ::Cli.start
-
-# puts ARGV.inspect
-
-# parser.parse!
-
-# puts ARGV.inspect
-
-# warn parser.help
-# exit 1
-
-# config = {
-#   services: [
-#     {core: {images: []}}
-#   ]
-# }
-
-# release=$(cat .release | head -n 1)
-
-# for line in "${services[@]}"; do
-#   module=$(echo $line | cut -f1 -d '|')
-#   repo=$(echo $line | cut -f2 -d '|')
-#   branch=$(echo $line | cut -f3 -d '|')
-
-#   echo "Tagging ${module} from ${branch} of ${repo}"
-#   git subtree push --prefix="src/${module}" "${repo}" "feature/otr"
-# done
-

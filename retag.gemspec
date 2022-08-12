@@ -14,12 +14,10 @@ Gem::Specification.new 'retag' do |spec|
   spec.metadata['homepage_uri']    = spec.homepage
   spec.metadata['source_code_uri'] = 'https://github.com/RnD-Soft/retag'
 
-  spec.files = `git ls-files -z lib/retag.rb lib/retag README.md LICENSE features`.split("\x0").reject do |f|
-    f.match(%r{^(test|spec|features)/})
-  end
+  spec.files = Dir['bin/**/*', 'lib/**/*', 'sig/**/*', 'Gemfile*', 'LICENSE', 'README.md', '*.gemspec']
 
   spec.bindir = 'bin'
-  spec.executables = spec.files.grep(%r{\bin/}) {|f| File.basename(f) }
+  spec.executables   = spec.files.grep(%r{^bin/retag}) {|f| File.basename(f) }
   spec.require_paths = ['lib']
 
   spec.add_development_dependency 'bundler', '~> 2.2', '>= 2.2.1'
@@ -32,9 +30,12 @@ Gem::Specification.new 'retag' do |spec|
   spec.add_development_dependency 'webmock'
   
   spec.add_runtime_dependency 'activesupport', '~> 6.0'
+  spec.add_runtime_dependency 'colorize'
   spec.add_runtime_dependency 'json'
   spec.add_runtime_dependency 'thor'
   spec.add_runtime_dependency 'uri'
   spec.add_runtime_dependency 'yaml'
+  spec.add_runtime_dependency 'gitlab'
+  
 end
 
