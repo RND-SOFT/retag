@@ -98,7 +98,7 @@ class DockerCommand < Thor
 
     image = ::Retag::Image.new(img, tag)
 
-    $logger.info ">>> Image #{img.image}"
+    $logger.info ">>> Image #{image.image}"
     $logger.info "  From ".ljust(5) + "[#{image.tag.colorize(:yellow)}]: ".ljust(35) + image.full
     newimg = image.retag!(opts['tag'])
     $logger.info "  To ".ljust(5) + "[#{newimg.tag.colorize(:yellow)}]: ".ljust(35) + newimg.full
