@@ -14,7 +14,8 @@ Gem::Specification.new 'retag' do |spec|
   spec.metadata['homepage_uri']    = spec.homepage
   spec.metadata['source_code_uri'] = 'https://github.com/RnD-Soft/retag'
 
-  spec.files = Dir['bin/**/*', 'lib/**/*', 'sig/**/*', 'Gemfile*', 'LICENSE', 'README.md', '*.gemspec']
+  spec.files = Dir['bin/**/*', 'lib/**/*', 'sig/**/*', 'Gemfile*', 'LICENSE', 'README.md',
+                   '*.gemspec']
 
   spec.bindir = 'bin'
   spec.executables   = spec.files.grep(%r{^bin/retag}) {|f| File.basename(f) }
@@ -28,14 +29,13 @@ Gem::Specification.new 'retag' do |spec|
   spec.add_development_dependency 'simplecov'
   spec.add_development_dependency 'simplecov-console'
   spec.add_development_dependency 'webmock'
-  
+
   spec.add_runtime_dependency 'activesupport', '~> 6.0'
   spec.add_runtime_dependency 'colorize'
+  spec.add_runtime_dependency 'gitlab', '< 5.0'
   spec.add_runtime_dependency 'json'
   spec.add_runtime_dependency 'thor'
   spec.add_runtime_dependency 'uri'
   spec.add_runtime_dependency 'yaml'
-  spec.add_runtime_dependency 'gitlab'
-  
 end
 
