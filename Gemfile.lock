@@ -3,8 +3,8 @@ PATH
   specs:
     retag (0.1.10)
       activesupport (~> 6.0)
-      colorize
-      gitlab
+      colorize (~> 0.8.1)
+      gitlab (< 5.0)
       json
       thor
       uri
