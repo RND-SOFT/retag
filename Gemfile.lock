@@ -9,6 +9,7 @@ PATH
       thor
       uri
       yaml
+      zeitwerk (~> 2.5.3)
 
 GEM
   remote: https://rubygems.org/
