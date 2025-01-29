@@ -18,8 +18,6 @@ ADD Gemfile Gemfile.lock *.gemspec /home/app/
 ADD lib/retag/version.rb /home/app/lib/retag/
 
 RUN set -ex \
-  && curl -L https://codeclimate.com/downloads/test-reporter/test-reporter-latest-linux-amd64 > ./cc-test-reporter \
-  && chmod +x cc-test-reporter \
   && gem install bundler -v 2.4.22 \
   && bundle install --jobs=3 \
   && gem cleanup  \
