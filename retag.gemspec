@@ -37,6 +37,7 @@ Gem::Specification.new 'retag' do |spec|
   spec.add_runtime_dependency 'thor'
   spec.add_runtime_dependency 'uri'
   spec.add_runtime_dependency 'yaml'
+  spec.add_runtime_dependency 'logger'
   spec.add_runtime_dependency 'zeitwerk', '~> 2.5.3'
 end
 
