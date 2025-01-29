@@ -19,6 +19,14 @@ services:
     image: retag-tests:3.0
     working_dir: /home/app
     
+  test-3.2:
+    build:
+      context: .
+      args:
+        RUBY_VERSION: 3.2
+    image: retag-tests:3.2
+    working_dir: /home/app
+    
     
 
 
