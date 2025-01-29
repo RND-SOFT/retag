@@ -21,7 +21,7 @@ Gem::Specification.new 'retag' do |spec|
   spec.executables   = spec.files.grep(%r{^bin/retag}) {|f| File.basename(f) }
   spec.require_paths = ['lib']
 
-  spec.add_development_dependency 'bundler', '~> 2.2', '>= 2.2.1'
+  spec.add_development_dependency 'bundler', '>= 2.1.0'
   spec.add_development_dependency 'rake'
   spec.add_development_dependency 'rspec'
   spec.add_development_dependency 'rspec_junit_formatter'
@@ -39,5 +39,6 @@ Gem::Specification.new 'retag' do |spec|
   spec.add_runtime_dependency 'yaml'
   spec.add_runtime_dependency 'logger'
   spec.add_runtime_dependency 'zeitwerk', '~> 2.5.3'
+  spec.add_runtime_dependency 'multi_xml', '~> 0.6.0'
 end
 
