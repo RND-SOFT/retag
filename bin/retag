@@ -80,6 +80,14 @@ class DockerCommand < Thor
                   required: true,
                   desc:     "Env: #{ENV_PREFIX}_TAG_TAG. New tag"
 
+  option :project, default:  ENV.fetch("#{ENV_PREFIX}_TAG_PROJECT", nil),
+                  required: false,
+                  desc:     "Env: #{ENV_PREFIX}_TAG_PROJECT. Change repository project"
+
+  option :api,    default:  ENV.fetch("#{ENV_PREFIX}_TAG_API", 'harbor'),
+                  required: false,
+                  desc:     "Env: #{ENV_PREFIX}_TAG_API. Which API user for: [harbor]"
+
   option :suffix, default:  ENV.fetch("#{ENV_PREFIX}_TAG_SUFFIX", nil),
                   required: false,
                   desc:     "Env: #{ENV_PREFIX}_TAG_SUFFIX. Optional suffix added to image tag: <image>:<tag>[-<suffix>].
@@ -96,11 +104,11 @@ class DockerCommand < Thor
     tag ||= 'latest'
     tag = opts['suffix'].present? ? "#{tag}-#{opts['suffix']}" : tag
 
-    image = ::Retag::Image.new(img, tag)
+    image = ::Retag::Image.new(img, tag, api: opts['api'])
 
     $logger.info ">>> Image #{image.image}"
     $logger.info "  From ".ljust(5) + "[#{image.tag.colorize(:yellow)}]: ".ljust(35) + image.full
-    newimg = image.retag!(opts['tag'])
+    newimg = image.retag!(opts['tag'], newproject: opts['project'])
     $logger.info "  To ".ljust(5) + "[#{newimg.tag.colorize(:yellow)}]: ".ljust(35) + newimg.full
   end
 
@@ -115,6 +123,14 @@ class ReleaseCommand < Thor
   option :config, default:  ENV.fetch("#{ENV_PREFIX}_RELEASE_CONFIG", './release.yml'),
                   required: true,
                   desc:     "Env: #{ENV_PREFIX}_RELEASE_CONFIG. Path to release manifest"
+
+  option :project, default:  ENV.fetch("#{ENV_PREFIX}_RELEASE_PROJECT", nil),
+                  required: false,
+                  desc:     "Env: #{ENV_PREFIX}_TAG_PROJECT. Change Docker repository project"
+
+  option :api,    default:  ENV.fetch("#{ENV_PREFIX}_RELEASE_API", 'harbor'),
+                  required: false,
+                  desc:     "Env: #{ENV_PREFIX}_TAG_API. Which API user for: [harbor]"
 
   option :name,   default:  ENV.fetch("#{ENV_PREFIX}_RELEASE_NAME", nil),
                   required: false,
@@ -137,7 +153,7 @@ class ReleaseCommand < Thor
     branch = config['default-branch']
 
     services = config['services'].map do|(name, cfg)|
-      Retag::Service.new(name, cfg, release, suffix: cfg.fetch('suffix', suffix), branch: cfg.fetch('branch', branch)) unless name.start_with?('.')
+      Retag::Service.new(name, cfg, release, suffix: cfg.fetch('suffix', suffix), branch: cfg.fetch('branch', branch), api: opts['api']) unless name.start_with?('.')
     end.compact
 
     tag_message = "Release #{release} at #{DateTime.now.iso8601}"
@@ -155,7 +171,7 @@ class ReleaseCommand < Thor
 
             $logger.shift do
               $logger.info "From ".ljust(5) + "[#{img.tag.colorize(:yellow)}]: ".ljust(35) + img.full
-              newimg = img.retag!(release)
+              newimg = img.retag!(release, newproject: opts['project'])
               $logger.info "To ".ljust(5) + "[#{newimg.tag.colorize(:yellow)}]: ".ljust(35) + newimg.full
 
               markdown += "* **Name**: `#{srv.name}`<br>**Version**: #{img.tag}<br>**Image**: #{newimg.full}\n"
