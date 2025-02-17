@@ -19,7 +19,7 @@ module Retag
       uri = ::URI.parse("https://#{image}")
       repo = uri.path
       repo[0..0] = ''
-      project, registry = repo.split('/')
+      project, *center, registry = repo.split('/')
       uri.path = ''
       newrepo = repo
       newrepo = repo.sub("#{project}/", "#{newproject}/") if newproject
@@ -33,7 +33,10 @@ module Retag
         file.write(manifest.to_json)
         file.flush
 
-        result = cmd!("curl -s -u '#{dockerauth(uri.host)}' -H 'Content-Type: #{content_type}' -H 'Accept: #{content_type}' -X PUT --data-binary @#{file.path} '#{uri}/v2/#{repo}/manifests/#{newtag}' -o -", capture: true).strip
+        if newtag.to_s.strip != tag.to_s.strip
+          result = cmd!("curl -s -u '#{dockerauth(uri.host)}' -H 'Content-Type: #{content_type}' -H 'Accept: #{content_type}' -X PUT --data-binary @#{file.path} '#{uri}/v2/#{repo}/manifests/#{newtag}' -o -", capture: true).strip
+          raise result unless result.empty?
+        end
 
         if newrepo != repo
           if api == 'harbor'
