@@ -72,6 +72,23 @@ pushgem:
   only:
     - master
 
+.rebuild:
+  stage: prepare
+  retry: 2
+  image: harbor.rnds.pro/aggredator/cirunner-alpine:3.2
+
+rebuild:aggimages:
+  stage: deploy
+  when: manual
+  needs: [pushgem]
+  trigger:
+    project: aggredator/core/base
+    strategy: depend
+  variables:
+    TRIGGER_JOB: runner
+  only:
+    - master
+
 # badges:
 #   image: rnds/ruby:2.5-test
 #   stage: deploy

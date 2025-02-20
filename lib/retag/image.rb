@@ -28,7 +28,7 @@ module Retag
 
       Tempfile.create('manifest') do |file|
         manifest = JSON.parse(cmd!("curl -s -u '#{dockerauth(uri.host)}' -H 'Accept: #{content_type}' '#{uri}/v2/#{repo}/manifests/#{tag}' -o -", capture: true).strip)
-        raise manifest.inspect unless manifest.dig('layers') || manifest.dig('config')
+        raise manifest.inspect unless manifest.dig('layers') || manifest.dig('config') || manifest.dig('manifests')
 
         file.write(manifest.to_json)
         file.flush
