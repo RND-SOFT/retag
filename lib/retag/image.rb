@@ -39,7 +39,7 @@ module Retag
           raise result unless result.empty?
         end
 
-        if newrepo != repo
+        if project != newproject
           if api == 'harbor'
             result = cmd!("curl -s -u '#{dockerauth(uri.host)}' -X POST '#{uri}/api/v2.0/projects/#{newproject}/repositories/#{registry}/artifacts?from=#{repo}:#{newtag}' -o -", capture: true).strip
           else
