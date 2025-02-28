@@ -86,6 +86,7 @@ rebuild:aggimages:
     strategy: depend
   variables:
     TRIGGER_JOB: runner
+    NO_CACHE: 1
   only:
     - master
 
