@@ -19,10 +19,11 @@ module Retag
       uri = ::URI.parse("https://#{image}")
       repo = uri.path
       repo[0..0] = ''
-      project, *center, registry = repo.split('/')
+
+      project, *_ = repo.split('/')
+      registry = repo.split('/').join('-')
       uri.path = ''
-      newrepo = repo
-      newrepo = repo.sub("#{project}/", "#{newproject}/") if newproject
+      newrepo = "#{newproject}/#{registry}"
 
       content_type = 'application/vnd.docker.distribution.manifest.v2+json'
 
