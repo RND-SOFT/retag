@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 require 'logger'
-require 'active_support'
+require 'active_support/all'
 require 'gitlab'
 require_relative 'retag/version'
 require_relative 'retag/logger'
