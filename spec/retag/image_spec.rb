@@ -25,6 +25,7 @@ RSpec.describe Retag::Image do
 
         context 'retag!' do
           before do
+            allow(image).to receive(:dockerauth).and_return('123123123')
             allow(image).to receive(:cmd!).and_return('')
             expect(image).to receive(:get_manifest).and_return({ layers: [] })
           end
@@ -64,6 +65,7 @@ RSpec.describe Retag::Image do
         context 'retag!' do
           before do
             allow(image).to receive(:cmd!).and_return('')
+            allow(image).to receive(:dockerauth).and_return('123123123')
             expect(image).to receive(:get_manifest).and_return({ layers: [] })
           end
           subject(:retag) { image.retag!(new_tag, newproject: MOVE_REGISTRY) }
