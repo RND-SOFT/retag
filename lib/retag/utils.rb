@@ -1,5 +1,6 @@
 require 'base64'
 require 'open3'
+require 'colorize'
 
 module Retag
   module Utils
@@ -11,6 +12,8 @@ module Retag
       output = ''
 
       logger.tagged("CMD#{tag}".colorize(:light_black)) { logger.debug cmd.colorize(:light_black) }
+
+      return output if $dryrun
 
       code = Open3.popen3(cmd) do |stdin, stdout, stderr, thr|
         stdin.close_write

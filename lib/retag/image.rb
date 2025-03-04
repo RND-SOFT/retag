@@ -42,9 +42,11 @@ module Retag
             raise "Unable to promote image #{repo} -> #{newrepo} with #{api.inspect} api: Unimplemented"
           end
 
-          newrepo = "#{newproject}/#{registry.split('/').join('-')}"
+          newregistry = registry.split('/').join('-')
+          newrepo = "#{newproject}/#{newregistry}"
+          
           result = cmd!(
-            "curl -s -u '#{dockerauth(uri.host)}' -X POST '#{uri}/api/v2.0/projects/#{newproject}/repositories/#{registry}/artifacts?from=#{repo}:#{newtag}' -o -", capture: true
+            "curl -s -u '#{dockerauth(uri.host)}' -X POST '#{uri}/api/v2.0/projects/#{newproject}/repositories/#{newregistry}/artifacts?from=#{repo}:#{newtag}' -o -", capture: true
           ).strip
         end
 

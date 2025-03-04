@@ -1,4 +1,9 @@
 RSpec.describe Retag::Image do
+  before do
+    $dryrun = true
+    $logger = ActiveSupport::TaggedLogging.new(Retag::Logger.new(IO::NULL))
+  end
+
   context 'tag' do
     TAG_IMAGES = {
       'harbor.rnds.pro/dockerhub/gliderlabs/registrator:master'   => 'harbor.rnds.pro/dockerhub/gliderlabs/registrator:test-11',
