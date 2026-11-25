@@ -30,7 +30,7 @@ Gem::Specification.new 'retag' do |spec|
   spec.add_development_dependency 'simplecov-console'
   spec.add_development_dependency 'webmock'
 
-  spec.add_runtime_dependency 'activesupport', '~> 6.0'
+  spec.add_runtime_dependency 'activesupport', '> 6.0'
   spec.add_runtime_dependency 'colorize', '~> 0.8.1'
   spec.add_runtime_dependency 'gitlab', '< 5.0'
   spec.add_runtime_dependency 'json'
