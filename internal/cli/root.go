@@ -107,14 +107,14 @@ var newGitLabClient = func() (release.GitLabAPI, error) {
 	if err != nil {
 		return nil, err
 	}
-	return gitlab.New(endpoint, token), nil
+	return gitlab.New(endpoint, token, gitlab.WithLogger(logger)), nil
 }
 
 // newRegistryClient создаёт клиента реестра образов для команд docker
 // tag и release (спека 4.2–4.3); пакетная переменная — подмена фейком
 // в тестах.
 var newRegistryClient = func(api string) release.RegistryAPI {
-	return registry.New(api)
+	return registry.New(api, registry.WithLogger(logger))
 }
 
 // Проверка реализации интерфейсов реальными клиентами (на этапе компиляции).

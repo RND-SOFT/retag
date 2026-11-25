@@ -1,6 +1,7 @@
 package gitlab
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"github.com/RnD-Soft/retag/internal/apierr"
+	"github.com/RnD-Soft/retag/internal/log"
 )
 
 // fullSHA — фейковый полный SHA коммита для ответов тестового сервера.
@@ -391,5 +393,28 @@ func TestContextCanceled(t *testing.T) {
 	}
 	if req := rec.snapshot(); req.Method != "" {
 		t.Errorf("request must not reach server, got %s %s", req.Method, req.RawPath)
+	}
+}
+
+// TestWithLogger проверяет логирование HTTP-запросов в debug-уровень
+// (спека 9: --verbose печатаёт выполняемые HTTP-запросы).
+func TestWithLogger(t *testing.T) {
+	var buf bytes.Buffer
+	lg := log.New(&buf, true)
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`[{"id":"1f86c9810000000000000000000000000000000"}]`))
+	}))
+	defer srv.Close()
+
+	c := New(srv.URL, "token", WithLogger(lg))
+	if _, err := c.Revision(context.Background(), "group/project", "master"); err != nil {
+		t.Fatalf("Revision: %v", err)
+	}
+
+	out := buf.String()
+	if !strings.Contains(out, "HTTP GET") || !strings.Contains(out, "→ 200") {
+		t.Errorf("debug log must contain HTTP request line, got: %q", out)
 	}
 }

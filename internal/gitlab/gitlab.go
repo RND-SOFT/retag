@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/RnD-Soft/retag/internal/apierr"
+	"github.com/RnD-Soft/retag/internal/log"
 )
 
 // httpTimeout — таймаут одного HTTP-запроса: CI-утилита не должна зависать.
@@ -27,18 +28,32 @@ type Client struct {
 	endpoint string       // базовый URL API (GITLAB_API_ENDPOINT), без хвостового "/"
 	token    string       // приватный токен (GITLAB_API_PRIVATE_TOKEN)
 	http     *http.Client // переиспользуемый клиент с таймаутом
+	logger   *log.Logger  // опциональный логгер HTTP-запросов (debug-уровень, --verbose)
+}
+
+// Option — настройка клиента.
+type Option func(*Client)
+
+// WithLogger включает логирование HTTP-запросов в debug-уровень логгера
+// (спека, раздел 9: --verbose печатаёт выполняемые HTTP-запросы).
+func WithLogger(lg *log.Logger) Option {
+	return func(c *Client) { c.logger = lg }
 }
 
 // New создаёт клиента. endpoint — GITLAB_API_ENDPOINT (напр.
-// https://br.rnds.pro/api/v4), нормализуется: без хостового "/".
+// https://br.rnds.pro/api/v4), нормализуется: без хвостового "/".
 // token — GITLAB_API_PRIVATE_TOKEN. http.Client создаётся с таймаутом
 // 30 секунд (CI-утилита не должна зависать).
-func New(endpoint, token string) *Client {
-	return &Client{
+func New(endpoint, token string, opts ...Option) *Client {
+	c := &Client{
 		endpoint: strings.TrimSuffix(endpoint, "/"),
 		token:    token,
 		http:     &http.Client{Timeout: httpTimeout},
 	}
+	for _, opt := range opts {
+		opt(c)
+	}
+	return c
 }
 
 // Tag — существующий тег репозитория.
@@ -160,7 +175,7 @@ func (c *Client) apiURL(segments ...string) string {
 // do выполняет HTTP-запрос к GitLab API: ставит заголовок PRIVATE-TOKEN
 // (спека 7.1), всегда дочитывает тело ответа до проверки статуса
 // (спека 10: тело ответа — часть ошибки) и возвращает статус и тело.
-// Сам пакет ничего не логирует — ошибки возвращаются вызывающему коду.
+// При WithLogger запрос логируется в debug-уровень (спека 9).
 func (c *Client) do(ctx context.Context, method, u string, body io.Reader, contentType string) (int, []byte, error) {
 	req, err := http.NewRequestWithContext(ctx, method, u, body)
 	if err != nil {
@@ -180,6 +195,9 @@ func (c *Client) do(ctx context.Context, method, u string, body io.Reader, conte
 	data, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return resp.StatusCode, nil, err
+	}
+	if c.logger != nil {
+		c.logger.Debugf("HTTP %s %s → %d", method, u, resp.StatusCode)
 	}
 	return resp.StatusCode, data, nil
 }

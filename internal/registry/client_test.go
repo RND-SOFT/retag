@@ -1,6 +1,7 @@
 package registry
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	"github.com/RnD-Soft/retag/internal/apierr"
+	"github.com/RnD-Soft/retag/internal/log"
 )
 
 // validManifest — манифест schema v2 с полями config и layers.
@@ -457,5 +459,33 @@ func TestRetagGetFails(t *testing.T) {
 	}
 	if calls := log.snapshot(); len(calls) != 1 {
 		t.Errorf("после ошибки GET продолжения быть не должно, вызовы: %v", calls)
+	}
+}
+
+// TestWithLogger проверяет логирование HTTP-запросов в debug-уровень
+// (спека 9: --verbose печатаёт выполняемые HTTP-запросы).
+func TestWithLogger(t *testing.T) {
+	var buf bytes.Buffer
+	lg := log.New(&buf, true)
+
+	host := ""
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(validManifest))
+	}))
+	defer srv.Close()
+	host = strings.TrimPrefix(srv.URL, "https://")
+
+	c := New("harbor", WithLogger(lg))
+	c.http = srv.Client()
+
+	img := Image{Host: host, Repo: "aggredator/admin", Tag: "1f86c981"}
+	if _, err := c.GetManifest(context.Background(), img); err != nil {
+		t.Fatalf("GetManifest: %v", err)
+	}
+
+	out := buf.String()
+	if !strings.Contains(out, "HTTP GET") || !strings.Contains(out, "→ 200") {
+		t.Errorf("debug log must contain HTTP request line, got: %q", out)
 	}
 }

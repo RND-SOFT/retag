@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/RnD-Soft/retag/internal/apierr"
+	"github.com/RnD-Soft/retag/internal/log"
 )
 
 // manifestType — Content-Type манифеста docker schema v2 (спека 11.2):
@@ -19,20 +20,34 @@ const manifestType = "application/vnd.docker.distribution.manifest.v2+json"
 
 // Client — клиент реестра (Docker Registry V2 + Harbor API v2.0, спека 6.1–6.2).
 type Client struct {
-	api  string                                  // тип API реестра; реализован только "harbor"
-	http *http.Client                            // HTTP-клиент с таймаутом
-	auth func(host string) (string, bool, error) // Basic-креденшл для хоста реестра
+	api    string                                  // тип API реестра; реализован только "harbor"
+	http   *http.Client                            // HTTP-клиент с таймаутом
+	auth   func(host string) (string, bool, error) // Basic-креденшл для хоста реестра
+	logger *log.Logger                             // опциональный логгер HTTP-запросов (debug-уровень, --verbose)
+}
+
+// Option — настройка клиента.
+type Option func(*Client)
+
+// WithLogger включает логирование HTTP-запросов в debug-уровень логгера
+// (спека, раздел 9: --verbose печатаёт выполняемые HTTP-запросы).
+func WithLogger(lg *log.Logger) Option {
+	return func(c *Client) { c.logger = lg }
 }
 
 // New создаёт клиента; api — тип API реестра (спека: реализован только "harbor").
 // http.Client с таймаутом 30 секунд. Auth-функция по умолчанию — LoadAuth
 // (переопределяется в тестах).
-func New(api string) *Client {
-	return &Client{
+func New(api string, opts ...Option) *Client {
+	c := &Client{
 		api:  api,
 		http: &http.Client{Timeout: 30 * time.Second},
 		auth: LoadAuth,
 	}
+	for _, opt := range opts {
+		opt(c)
+	}
+	return c
 }
 
 // GetManifest получает манифест образа (schema v2) и валидирует его (спека 6.1):
@@ -146,6 +161,7 @@ func (c *Client) Retag(ctx context.Context, img Image, newTag, newProject string
 
 // do выполняет запрос и возвращает тело ответа. Тело читается всегда, затем
 // проверяется статус: не-2xx — *apierr.Error (спека 10).
+// При WithLogger запрос логируется в debug-уровень (спека 9).
 func (c *Client) do(req *http.Request) ([]byte, error) {
 	url := req.URL.String()
 
@@ -158,6 +174,9 @@ func (c *Client) do(req *http.Request) ([]byte, error) {
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return nil, err
+	}
+	if c.logger != nil {
+		c.logger.Debugf("HTTP %s %s → %d", req.Method, url, resp.StatusCode)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
 		return nil, apierr.New(req.Method, url, resp.StatusCode, string(body))
