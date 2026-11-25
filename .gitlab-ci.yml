@@ -27,11 +27,6 @@ stages:
 
 
     
-ruby-3.0:
-  extends: .test
-  variables:
-    CASE: '3.0'
-    
 ruby-3.2:
   extends: .test
   variables:
