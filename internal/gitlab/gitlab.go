@@ -1,0 +1,203 @@
+// Пакет gitlab — тонкий клиент GitLab REST API v4 (спека, разделы 6.3, 6.4, 7.1).
+// Заменяет вызовы git-бинарника: ревизии определяются через API commits,
+// аннотированные теги разыменовывает сам GitLab.
+package gitlab
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/RnD-Soft/retag/internal/apierr"
+)
+
+// httpTimeout — таймаут одного HTTP-запроса: CI-утилита не должна зависать.
+const httpTimeout = 30 * time.Second
+
+// shortRevisionLen — длина короткой ревизии (первые символы SHA, спека 6.3).
+const shortRevisionLen = 8
+
+// Client — тонкий клиент GitLab REST API v4.
+type Client struct {
+	endpoint string       // базовый URL API (GITLAB_API_ENDPOINT), без хвостового "/"
+	token    string       // приватный токен (GITLAB_API_PRIVATE_TOKEN)
+	http     *http.Client // переиспользуемый клиент с таймаутом
+}
+
+// New создаёт клиента. endpoint — GITLAB_API_ENDPOINT (напр.
+// https://br.rnds.pro/api/v4), нормализуется: без хостового "/".
+// token — GITLAB_API_PRIVATE_TOKEN. http.Client создаётся с таймаутом
+// 30 секунд (CI-утилита не должна зависать).
+func New(endpoint, token string) *Client {
+	return &Client{
+		endpoint: strings.TrimSuffix(endpoint, "/"),
+		token:    token,
+		http:     &http.Client{Timeout: httpTimeout},
+	}
+}
+
+// Tag — существующий тег репозитория.
+type Tag struct {
+	Name     string
+	CommitID string // полный SHA коммита, на который указывает тег
+}
+
+// Revision возвращает короткий SHA (8 символов) коммита, на который указывает ref
+// (ветка, тег — в т.ч. аннотированный — или SHA). Эквивалент git ls-remote <branch>^{}:
+// разыменование аннотированных тегов выполняет сам GitLab.
+// Нет проекта или нет ref — ошибка: fmt.Errorf("There is no %q revision at %s", ref, project).
+func (c *Client) Revision(ctx context.Context, project, ref string) (string, error) {
+	q := url.Values{}
+	q.Set("ref_name", ref)
+	q.Set("per_page", "1")
+	u := c.apiURL("projects", url.PathEscape(project), "repository", "commits") + "?" + q.Encode()
+
+	status, body, err := c.do(ctx, http.MethodGet, u, nil, "")
+	if err != nil {
+		return "", err
+	}
+	// 404: нет проекта (404 Project Not Found) или нет ref (404 Ref Not Found).
+	if status == http.StatusNotFound {
+		return "", noRevision(ref, project)
+	}
+	if !isOK(status) {
+		return "", apierr.New(http.MethodGet, u, status, string(body))
+	}
+
+	var commits []struct {
+		ID string `json:"id"` // полный SHA коммита
+	}
+	if err := json.Unmarshal(body, &commits); err != nil {
+		return "", fmt.Errorf("decode GitLab commits: %w", err)
+	}
+	if len(commits) == 0 || commits[0].ID == "" {
+		return "", noRevision(ref, project)
+	}
+	return shortSHA(commits[0].ID), nil
+}
+
+// GetTag возвращает существующий тег; тега нет (HTTP 404) — (nil, nil).
+// Идемпотентность тегов (спека 6.4) строится на этом.
+func (c *Client) GetTag(ctx context.Context, project, tag string) (*Tag, error) {
+	u := c.apiURL("projects", url.PathEscape(project), "repository", "tags", url.PathEscape(tag))
+
+	status, body, err := c.do(ctx, http.MethodGet, u, nil, "")
+	if err != nil {
+		return nil, err
+	}
+	if status == http.StatusNotFound {
+		return nil, nil
+	}
+	if !isOK(status) {
+		return nil, apierr.New(http.MethodGet, u, status, string(body))
+	}
+
+	var payload struct {
+		Name   string `json:"name"`
+		Commit struct {
+			ID string `json:"id"` // полный SHA коммита
+		} `json:"commit"`
+	}
+	if err := json.Unmarshal(body, &payload); err != nil {
+		return nil, fmt.Errorf("decode GitLab tag: %w", err)
+	}
+	return &Tag{Name: payload.Name, CommitID: payload.Commit.ID}, nil
+}
+
+// CreateTag создаёт тег tag на ref с сообщением message (пустое — без сообщения).
+func (c *Client) CreateTag(ctx context.Context, project, tag, ref, message string) error {
+	u := c.apiURL("projects", url.PathEscape(project), "repository", "tags")
+
+	form := url.Values{}
+	form.Set("tag_name", tag)
+	form.Set("ref", ref)
+	if message != "" {
+		form.Set("message", message)
+	}
+
+	status, body, err := c.do(ctx, http.MethodPost, u,
+		strings.NewReader(form.Encode()),
+		"application/x-www-form-urlencoded")
+	if err != nil {
+		return err
+	}
+	if !isOK(status) {
+		return apierr.New(http.MethodPost, u, status, string(body))
+	}
+	return nil
+}
+
+// DeleteTag удаляет тег; отсутствующий тег (HTTP 404) — НЕ ошибка
+// (спека 4.1, --force: «тег не найден» игнорируется).
+func (c *Client) DeleteTag(ctx context.Context, project, tag string) error {
+	u := c.apiURL("projects", url.PathEscape(project), "repository", "tags", url.PathEscape(tag))
+
+	status, body, err := c.do(ctx, http.MethodDelete, u, nil, "")
+	if err != nil {
+		return err
+	}
+	if status == http.StatusNotFound {
+		return nil
+	}
+	if !isOK(status) {
+		return apierr.New(http.MethodDelete, u, status, string(body))
+	}
+	return nil
+}
+
+// apiURL собирает URL запроса: <endpoint>/<сегмент>/<сегмент>...
+// Сегменты с спецсимволами экранируются вызывающим кодом (url.PathEscape):
+// путь проекта group/project → group%2Fproject, числовой ID проходит как есть.
+func (c *Client) apiURL(segments ...string) string {
+	return c.endpoint + "/" + strings.Join(segments, "/")
+}
+
+// do выполняет HTTP-запрос к GitLab API: ставит заголовок PRIVATE-TOKEN
+// (спека 7.1), всегда дочитывает тело ответа до проверки статуса
+// (спека 10: тело ответа — часть ошибки) и возвращает статус и тело.
+// Сам пакет ничего не логирует — ошибки возвращаются вызывающему коду.
+func (c *Client) do(ctx context.Context, method, u string, body io.Reader, contentType string) (int, []byte, error) {
+	req, err := http.NewRequestWithContext(ctx, method, u, body)
+	if err != nil {
+		return 0, nil, err
+	}
+	if contentType != "" {
+		req.Header.Set("Content-Type", contentType)
+	}
+	req.Header.Set("PRIVATE-TOKEN", c.token)
+
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return 0, nil, err
+	}
+	defer resp.Body.Close()
+
+	data, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return resp.StatusCode, nil, err
+	}
+	return resp.StatusCode, data, nil
+}
+
+// noRevision — ошибка «ревизия не найдена» (спека 10).
+func noRevision(ref, project string) error {
+	return fmt.Errorf("There is no %q revision at %s", ref, project)
+}
+
+// shortSHA обрезает полный SHA до короткой ревизии (8 символов, спека 6.3).
+func shortSHA(sha string) string {
+	if len(sha) > shortRevisionLen {
+		return sha[:shortRevisionLen]
+	}
+	return sha
+}
+
+// isOK сообщает, что код состояния относится к успешным (2xx).
+func isOK(status int) bool {
+	return status >= 200 && status < 300
+}
