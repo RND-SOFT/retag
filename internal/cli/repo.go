@@ -111,9 +111,9 @@ func buildRepoTagOptions(cmd *cobra.Command, args []string) (repoTagOptions, err
 	if err != nil {
 		return repoTagOptions{}, err
 	}
-	// --force — булева опция «включения»: активна при явном флаге true
-	// ИЛИ RETAG_REPO_TAG_FORCE=true (флаг не гасит env).
-	if !force {
+	// --force — precedence «флаг > env > default» (спека §8):
+	// явный флаг (в том числе --force=false) перекрывает env.
+	if !cmd.Flags().Changed("force") {
 		force = config.EnvBool("RETAG_REPO_TAG_FORCE", false)
 	}
 

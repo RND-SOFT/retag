@@ -236,7 +236,7 @@ func TestPromote(t *testing.T) {
 	c, img := newTestClient(t, "harbor", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotMethod = r.Method
 		gotPath = r.URL.Path
-		gotQuery = r.URL.RawQuery
+		gotQuery = r.URL.Query().Get("from")
 		w.WriteHeader(http.StatusCreated)
 	}))
 
@@ -253,7 +253,7 @@ func TestPromote(t *testing.T) {
 	if want := "/api/v2.0/projects/newproj/repositories/aggredator-admin/artifacts"; gotPath != want {
 		t.Errorf("path = %q, want %q", gotPath, want)
 	}
-	if want := "from=aggredator/admin:old"; gotQuery != want {
+	if want := "aggredator/admin:old"; gotQuery != want {
 		t.Errorf("query = %q, want %q", gotQuery, want)
 	}
 }
@@ -294,7 +294,7 @@ func TestRetagFull(t *testing.T) {
 			putBody = string(b)
 			w.WriteHeader(http.StatusCreated)
 		case "POST /api/v2.0/projects/aggrelease/repositories/aggredator-admin/artifacts":
-			promoteQuery = r.URL.RawQuery
+			promoteQuery = r.URL.Query().Get("from")
 			w.WriteHeader(http.StatusCreated)
 		default:
 			t.Errorf("неожидаемый запрос: %s %s", r.Method, r.URL.Path)
@@ -313,7 +313,7 @@ func TestRetagFull(t *testing.T) {
 	if putBody != validManifest {
 		t.Errorf("PUT-тело = %q, want манифест байт-в-байт (raw passthrough)", putBody)
 	}
-	if want := "from=aggredator/admin:v1.2.3"; promoteQuery != want {
+	if want := "aggredator/admin:v1.2.3"; promoteQuery != want {
 		t.Errorf("from = %q, want %q (новый тег)", promoteQuery, want)
 	}
 	wantCalls := []string{
@@ -359,7 +359,7 @@ func TestRetagSameTagPromotes(t *testing.T) {
 		case http.MethodGet:
 			w.Write([]byte(validManifest))
 		case http.MethodPost:
-			promoteQuery = r.URL.RawQuery
+			promoteQuery = r.URL.Query().Get("from")
 			w.WriteHeader(http.StatusCreated)
 		default:
 			t.Errorf("неожидаемый запрос: %s %s", r.Method, r.URL.Path)
@@ -375,7 +375,7 @@ func TestRetagSameTagPromotes(t *testing.T) {
 	if got != want {
 		t.Errorf("Retag = %+v, want %+v", got, want)
 	}
-	if want := "from=aggredator/admin:old"; promoteQuery != want {
+	if want := "aggredator/admin:old"; promoteQuery != want {
 		t.Errorf("from = %q, want %q (тег не менялся)", promoteQuery, want)
 	}
 	wantCalls := []string{

@@ -219,7 +219,7 @@ release: {{ env "CI_COMMIT_REF_NAME" | default "manual" }}
 
 Ревизия запрашивается у **GitLab API**: возвращается коммит, на который указывает ref — ветка, тег (в т.ч. аннотированный — разыменование выполняет GitLab, эквивалент git-суффикса `^{}`) или SHA. SHA коммита обрезается до 8 символов.
 
-Реф или проект не найдены — исключение `There is no '<branch>' revision at <repo>`.
+Реф или проект не найдены — исключение `There is no '<branch>' revision at <project>`.
 
 Имя проекта GitLab вычисляется из адреса репозитория (поддерживаются обе формы):
 
@@ -348,7 +348,7 @@ Docker-конфиг берётся из env `DOCKER_AUTH_CONFIG` (JSON, форм
 | Ошибка HTTP-запроса (сеть, таймаут 30 с)                       | исключение с причиной                                                  |
 | Не-2xx ответ API (реестр, GitLab)                              | исключение с телом ответа (тело — сообщение об ошибке)                 |
 | Манифест не похож на образ (нет `layers`/`config`/`manifests`) | исключение с содержимым ответа                                          |
-| Ветка/тег репозитория не найдены (GitLab API)                  | `There is no '<branch>' revision at <repo>`                             |
+| Ветка/тег репозитория не найдены (GitLab API)                  | `There is no '<branch>' revision at <project>`                             |
 | Promotion при `api != harbor`                                  | `Unable to promote image <repo> -> <newrepo> ... Unimplemented`         |
 | Существующий git-тег указывает на другую ревизию               | ошибку возвращает GitLab API при создании тега                          |
 | Любое исключение в CLI                                         | ненулевой код выхода процесса (пригодно для CI)                         |

@@ -93,7 +93,7 @@ func Run(ctx context.Context, gl GitLabAPI, reg RegistryAPI, lg *log.Logger, opt
 		return fmt.Errorf("манифест релиза %s: %w", opts.Manifest, err)
 	}
 
-	lg.Infof("*** Completed '%s'...", lg.Cyan(lg.Bold(tagMessage)))
+	lg.Infof("*** Completed '%s'", lg.Cyan(lg.Bold(tagMessage)))
 	return nil
 }
 
@@ -226,7 +226,7 @@ func (r *runner) gitTag(ctx context.Context, project string, svc manifest.Servic
 // метка дополняется до 5 символов, поле "[tag]:" — до 15 плюс пробел,
 // значения From и To выравниваются по одной колонке; тег — жёлтый.
 func fromTo(lg *log.Logger, label, tag, value string) {
-	lg.Infof("%-5s%-15s %s", label, "["+lg.Yellow(tag)+"]:", value)
+	lg.Infof("%-5s%s %s", label, lg.Yellow(fmt.Sprintf("%-15s", "["+tag+"]:")), value)
 }
 
 // repoFromTo печатает строку "From/To [tag]: value" git-блока (спека 6.5):

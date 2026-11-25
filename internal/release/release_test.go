@@ -161,7 +161,7 @@ func TestRunGolden(t *testing.T) {
 		"    >>> Repo git@host:aggredator/service-a.git\n" +
 		"      From [1f86c981]:  git@host:aggredator/service-a.git~1f86c981@master\n" +
 		"      To   [v2026.11]:  git@host:aggredator/service-a.git~1f86c981@v2026.11\n" +
-		"*** Completed 'Release v2026.11 at 2026-11-25T12:00:00+03:00'...\n"
+		"*** Completed 'Release v2026.11 at 2026-11-25T12:00:00+03:00'\n"
 	if got := buf.String(); got != want {
 		t.Errorf("вывод лога не совпал:\n--- получено ---\n%s\n--- ожидалось ---\n%s", got, want)
 	}

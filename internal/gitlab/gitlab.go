@@ -65,7 +65,7 @@ type Tag struct {
 // Revision возвращает короткий SHA (8 символов) коммита, на который указывает ref
 // (ветка, тег — в т.ч. аннотированный — или SHA). Эквивалент git ls-remote <branch>^{}:
 // разыменование аннотированных тегов выполняет сам GitLab.
-// Нет проекта или нет ref — ошибка: fmt.Errorf("There is no %q revision at %s", ref, project).
+// Нет проекта или нет ref — ошибка: fmt.Errorf("There is no '%s' revision at %s", ref, project).
 func (c *Client) Revision(ctx context.Context, project, ref string) (string, error) {
 	q := url.Values{}
 	q.Set("ref_name", ref)
@@ -204,7 +204,7 @@ func (c *Client) do(ctx context.Context, method, u string, body io.Reader, conte
 
 // noRevision — ошибка «ревизия не найдена» (спека 10).
 func noRevision(ref, project string) error {
-	return fmt.Errorf("There is no %q revision at %s", ref, project)
+	return fmt.Errorf("There is no '%s' revision at %s", ref, project)
 }
 
 // shortSHA обрезает полный SHA до короткой ревизии (8 символов, спека 6.3).

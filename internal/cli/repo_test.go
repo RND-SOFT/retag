@@ -276,9 +276,15 @@ func TestBuildRepoTagOptions(t *testing.T) {
 			want: repoTagOptions{project: "g/p", tag: "v1", ref: "master", force: true},
 		},
 		{
-			name: "force: флаг false не гасит env (флаг true ИЛИ env true)",
+			name: "force: явный флаг false гасит env (precedence флаг > env)",
 			env:  map[string]string{"RETAG_REPO_TAG_FORCE": "true"},
 			args: []string{"g/p", "v1", "--force=false"},
+			want: repoTagOptions{project: "g/p", tag: "v1", ref: "master", force: false},
+		},
+		{
+			name: "force: env при отсутствии явного флага",
+			env:  map[string]string{"RETAG_REPO_TAG_FORCE": "true"},
+			args: []string{"g/p", "v1"},
 			want: repoTagOptions{project: "g/p", tag: "v1", ref: "master", force: true},
 		},
 	}

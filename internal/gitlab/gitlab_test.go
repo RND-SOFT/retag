@@ -144,7 +144,7 @@ func TestRevisionEmptyArray(t *testing.T) {
 	if err == nil {
 		t.Fatal("Revision() must fail on empty commit list")
 	}
-	want := `There is no "missing" revision at aggredator/admin`
+	want := `There is no 'missing' revision at aggredator/admin`
 	if err.Error() != want {
 		t.Errorf("Revision() error = %q, want %q", err.Error(), want)
 	}
@@ -160,7 +160,7 @@ func TestRevisionNotFound(t *testing.T) {
 	if err == nil {
 		t.Fatal("Revision() must fail on 404")
 	}
-	want := `There is no "master" revision at aggredator/missing`
+	want := `There is no 'master' revision at aggredator/missing`
 	if err.Error() != want {
 		t.Errorf("Revision() error = %q, want %q", err.Error(), want)
 	}

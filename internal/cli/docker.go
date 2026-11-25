@@ -174,7 +174,7 @@ func runDockerTag(ctx context.Context, client release.RegistryAPI, opts dockerTa
 // поле "[tag]:" — до 15 символов плюс пробел, значения From и To
 // выравниваются по одной колонке; тег — жёлтый.
 func imageFromTo(lg *log.Logger, label, tag, value string) {
-	lg.Infof("%-5s%-15s %s", label, "["+lg.Yellow(tag)+"]:", value)
+	lg.Infof("%-5s%s %s", label, lg.Yellow(fmt.Sprintf("%-15s", "["+tag+"]:")), value)
 }
 
 func init() {

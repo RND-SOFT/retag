@@ -190,3 +190,20 @@ func TestIsTTY(t *testing.T) {
 		t.Fatal("обычный файл не является TTY")
 	}
 }
+
+// TestDebugfGrayColor — debug-вывод окрашивается приглушённым серым
+// (спека 9: отладочный вывод — серый).
+func TestDebugfGrayColor(t *testing.T) {
+	var buf bytes.Buffer
+	lg := NewWithColors(&buf, true, true)
+
+	lg.Debugf("HTTP GET %s → 200", "https://host/api")
+
+	got := buf.String()
+	if !strings.Contains(got, "\x1b[90m") {
+		t.Errorf("Debugf must be gray-colored, got: %q", got)
+	}
+	if !strings.Contains(got, "HTTP GET https://host/api → 200") {
+		t.Errorf("Debugf must contain the message, got: %q", got)
+	}
+}

@@ -61,13 +61,14 @@ func (l *Logger) Infof(format string, a ...any) {
 	l.write("", format, a...)
 }
 
-// Debugf печатает сообщение debug-уровня (печать выполняемых внешних
-// команд, спека, раздел 9) — только при включённом debug.
+// Debugf печатает сообщение debug-уровня (HTTP-запросы в --verbose,
+// спека, раздел 9) — только при включённом debug; сообщение окрашивается
+// приглушённым серым (при включённых цветах).
 func (l *Logger) Debugf(format string, a ...any) {
 	if !l.debug {
 		return
 	}
-	l.write("", format, a...)
+	l.writeColored(ansiGray, "", format, a...)
 }
 
 // Errorf печатает сообщение об ошибке: одна строка с префиксом
@@ -96,12 +97,21 @@ func (l *Logger) Unshift(n int) {
 
 // write печатает одну строку: отступ + prefix + сообщение + "\n".
 func (l *Logger) write(prefix, format string, a ...any) {
+	l.writeColored("", prefix, format, a...)
+}
+
+// writeColored печатает одну строку, окрашивая итоговое сообщение в ANSI-код
+// (пустой код — без окрашивания): отступ + prefix + сообщение + "\n".
+func (l *Logger) writeColored(code, prefix, format string, a ...any) {
 	if l.w == nil || format == "" {
 		return
 	}
 	msg := fmt.Sprintf(format, a...)
 	if msg == "" {
 		return
+	}
+	if code != "" && l.colors {
+		msg = code + msg + ansiReset
 	}
 	fmt.Fprintln(l.w, l.padding()+prefix+msg)
 }

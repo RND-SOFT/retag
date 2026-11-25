@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -104,10 +105,14 @@ func (c *Client) Promote(ctx context.Context, img Image, newProject string) (str
 		return "", promoteUnimplemented(img.Repo, newProject, flat, c.api)
 	}
 
-	url := "https://" + img.Host + "/api/v2.0/projects/" + newProject +
-		"/repositories/" + flat + "/artifacts?from=" + img.Repo + ":" + img.Tag
+	// URL-экранирование сегментов пути и query (робастность: docker-рефы
+	// легальны без экранирования, но проект может содержать спецсимволы).
+	q := url.Values{}
+	q.Set("from", img.Repo+":"+img.Tag)
+	u := "https://" + img.Host + "/api/v2.0/projects/" + url.PathEscape(newProject) +
+		"/repositories/" + url.PathEscape(flat) + "/artifacts?" + q.Encode()
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u, nil)
 	if err != nil {
 		return "", err
 	}
@@ -214,7 +219,12 @@ func validateManifest(full string, body []byte) error {
 	if err := json.Unmarshal(body, &m); err != nil {
 		return fmt.Errorf("invalid manifest for %s: %s", full, strings.TrimSpace(string(body)))
 	}
-	if len(m.Layers) == 0 && len(m.Config) == 0 && len(m.Manifests) == 0 {
+	// present: поле есть и не null (json.RawMessage для null — непустой, но
+	// это отсутствие манифестных данных).
+	present := func(raw json.RawMessage) bool {
+		return len(raw) > 0 && !bytes.Equal(bytes.TrimSpace(raw), []byte("null"))
+	}
+	if !present(m.Layers) && !present(m.Config) && !present(m.Manifests) {
 		return fmt.Errorf("invalid manifest for %s: %s", full, strings.TrimSpace(string(body)))
 	}
 	return nil
