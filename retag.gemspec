@@ -34,6 +34,7 @@ Gem::Specification.new 'retag' do |spec|
   spec.add_runtime_dependency 'colorize', '~> 0.8.1'
   spec.add_runtime_dependency 'gitlab', '< 5.0'
   spec.add_runtime_dependency 'json'
+  spec.add_runtime_dependency 'mutex_m'
   spec.add_runtime_dependency 'thor'
   spec.add_runtime_dependency 'uri'
   spec.add_runtime_dependency 'yaml'
