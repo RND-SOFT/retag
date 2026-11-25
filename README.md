@@ -1,43 +1,83 @@
 # Retag
 
-Welcome to your new gem! In this directory, you'll find the files you need to be able to package up your Ruby library into a gem. Put your Ruby code in the file `lib/retag`. To experiment with that code, run `bin/console` for an interactive prompt.
+> CLI-утилита (Ruby) для управления тегами в Git (GitLab) и Docker (Registry V2 / Harbor) репозиториях.
 
-TODO: Delete this and the text above, and describe your gem 
+**Retag** автоматизирует выпуск релизов: ретеггирование и продвижение (promotion) docker-образов **без их скачивания**, создание тегов и релизов GitLab, а также сборные релизы набора сервисов по манифесту `release.yml`.
 
-## Installation
+## Цели и задачи
 
-Add this line to your application's Gemfile:
+- стандартизовать и ускорить выпуск релизов микросервисов;
+- ретеггировать docker-образы через Registry HTTP API (без `docker pull` / `docker push`);
+- продвигать собранные образы между проектами Harbor;
+- управлять тегами и релизами GitLab из CLI и CI-пайплайнов.
+
+## Возможности
+
+| Команда | Назначение |
+|---|---|
+| `retag docker tag` | ретеггирование образа без скачивания; опционально — продвижение в другой проект Harbor |
+| `retag repo tag` | создание тега в GitLab-проекте (`--force` — перезапись существующего) |
+| `retag repo release` | создание GitLab Release с Markdown-описанием |
+| `retag release` | выпуск релиза набора сервисов из манифеста `release.yml` |
+
+Ключевые свойства:
+
+- работа с образами через Docker Registry HTTP API V2 (GET/PUT манифеста — трафик в килобайтах, слои не перекачиваются);
+- продвижение образов между проектами через Harbor API v2.0 (copy artifact);
+- определение ревизии ветки через `git ls-remote` (в т.ч. разыменование аннотированных тегов `^{}`);
+- идемпотентность: повторный запуск релиза безопасен, существующие теги на ту же ревизию не пересоздаются;
+- манифест релиза — YAML с поддержкой ERB;
+- вся конфигурация — через переменные окружения (`RETAG_*`, `GITLAB_*`, `DOCKER_AUTH_CONFIG`), удобно для CI;
+- цветное структурированное логирование с отступами; `--verbose` — отладочный режим.
+
+Подробное функциональное описание: [docs/FUNCTIONAL.md](docs/FUNCTIONAL.md).
+
+## Установка
+
+Ruby >= 2.5; в системе требуются `git` и `curl`.
+
+```bash
+gem install retag
+```
+
+или через Gemfile:
 
 ```ruby
 gem 'retag'
 ```
 
-And then execute:
+Docker-образ утилиты собирается из `Dockerfile` репозитория (Ruby Alpine, проверяется на 3.2 и 3.4).
 
-    $ bundle install
+## Быстрый старт
 
-Or install it yourself as:
+```bash
+# --- авторизация ---
+export GITLAB_API_ENDPOINT=https://br.rnds.pro/api/v4
+export GITLAB_API_PRIVATE_TOKEN=<token>
+export DOCKER_AUTH_CONFIG='{"auths":{"harbor.rnds.pro":{"auth":"<base64 user:password>"}}}'
 
-    $ gem install retag
+# --- ретеггировать образ без скачивания ---
+retag docker tag --image=harbor.rnds.pro/aggredator/service:1f86c981-qa --tag=v1.2.3
 
-## Usage
+# --- продвинуть образ в другой проект Harbor ---
+retag docker tag --image=harbor.rnds.pro/aggredator/service:v1.2.3 --tag=v1.2.3 --project=aggrelease
 
-TODO: Write usage instructions here
+# --- создать тег в GitLab-проекте ---
+retag repo tag aggredator/service v1.2.3 --ref=master --message="Release v1.2.3"
 
-## Development
+# --- выпустить релиз набора сервисов из ./release.yml ---
+retag release --name=v2026.11 --project=aggrelease
+```
 
-After checking out the repo, run `bin/setup` to install dependencies. Then, run `rake spec` to run the tests. You can also run `bin/console` for an interactive prompt that will allow you to experiment.
+## Разработка
 
-To install this gem onto your local machine, run `bundle exec rake install`. To release a new version, update the version number in `version.rb`, and then run `bundle exec rake release`, which will create a git tag for the version, push git commits and the created tag, and push the `.gem` file to [rubygems.org](https://rubygems.org).
+```bash
+bin/setup        # установка зависимостей
+rake spec        # тесты (RSpec + WebMock + SimpleCov)
+rake             # тесты + RuboCop
+bin/console      # интерактивная консоль гема
+```
 
-## Contributing
+## Лицензия
 
-Bug reports and pull requests are welcome on GitHub at https://github.com/[USERNAME]/retag. This project is intended to be a safe, welcoming space for collaboration, and contributors are expected to adhere to the [code of conduct](https://github.com/[USERNAME]/retag/blob/master/CODE_OF_CONDUCT.md).
-
-## License
-
-The gem is available as open source under the terms of the [MIT License](https://opensource.org/licenses/MIT).
-
-## Code of Conduct
-
-Everyone interacting in the Retag project's codebases, issue trackers, chat rooms and mailing lists is expected to follow the [code of conduct](https://github.com/[USERNAME]/retag/blob/master/CODE_OF_CONDUCT.md).
+MIT — см. [LICENSE](LICENSE).
