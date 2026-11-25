@@ -46,7 +46,7 @@
 | Ревизия           | Короткий SHA коммита (8 символов), на который указывает ветка или тег git-репозитория                       |
 | Сервис            | Единица релиза: git-репозиторий + список docker-образов (секция `services` манифеста)                       |
 | Релиз             | Именованная совокупность артефактов: теги образов, git-теги, Markdown-манифест                              |
-| Манифест релиза   | YAML-файл (по умолчанию `./release.yml`), описывающий состав релиза                                         |
+| Манифест релиза   | YAML-файл (по умолчанию `./release.yml`), описывающий состав релиза                                          |
 
 ## 3. CLI: общие сведения
 
@@ -55,6 +55,7 @@ retag [--verbose] <команда> [аргументы] [опции]
 ```
 
 - Глобальная опция `--verbose` — включает debug-уровень логирования (печать выполняемых команд).
+- Опции команд дублируются переменными окружения, повторяющими структуру команды: `retag repo tag --ref` → `RETAG_REPO_TAG_REF` (правила и полный список — [раздел 8](#8-переменные-окружения)).
 - `retag version` (алиасы `-v`, `--version`) — выводит номер версии.
 - При любом необработанном исключении процесс завершается **ненулевым кодом выхода** — утилита пригодна для CI.
 - Иерархия команд:
@@ -74,11 +75,11 @@ retag
 
 Создаёт тег `<tag>` в GitLab-проекте `<project>` (путь вида `group/project` либо числовой ID).
 
-| Опция       | Тип     | Env             | По умолчанию | Описание                                          |
-| ----------- | ------- | --------------- | ------------ | ------------------------------------------------- |
-| `--ref`     | string  | `RETAG_TAG_REF` | `master`     | refspec, от которого ставится тег (ветка/тег/SHA) |
-| `--message` | string  | —               | —            | сообщение тега                                    |
-| `--force`   | boolean | —               | `false`      | удалить существующий тег перед созданием          |
+| Опция       | Тип     | Env                      | По умолчанию | Описание                                          |
+| ----------- | ------- | ------------------------ | ------------ | ------------------------------------------------- |
+| `--ref`     | string  | `RETAG_REPO_TAG_REF`     | `master`     | refspec, от которого ставится тег (ветка/тег/SHA) |
+| `--message` | string  | `RETAG_REPO_TAG_MESSAGE` | —            | сообщение тега                                    |
+| `--force`   | boolean | `RETAG_REPO_TAG_FORCE`   | `false`      | удалить существующий тег перед созданием          |
 
 Поведение:
 
@@ -90,13 +91,13 @@ retag
 
 Ретеггирование образа **без скачивания** (только манифест). Опционально — продвижение в другой проект Harbor.
 
-| Опция       | Env                 | По умолчанию    | Описание                                                                                                          |
-| ----------- | ------------------- | --------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `--image`   | `RETAG_TAG_IMAGE`   | — (обязательна) | Полный образ. Тег опционален, тогда берётся `latest`. Пример: `harbor.rnds.pro/aggredator/service-uprid3:latest` |
-| `--tag`     | `RETAG_TAG_TAG`     | — (обязательна) | Новый тег                                                                                                         |
-| `--project` | `RETAG_TAG_PROJECT` | —               | Целевой проект Harbor (promotion)                                                                                 |
-| `--api`     | `RETAG_TAG_API`     | `harbor`        | Тип API реестра; реализован только `harbor`                                                                       |
-| `--suffix`  | `RETAG_TAG_SUFFIX`  | —               | Суффикс, добавляемый к **исходному** тегу: `<image>:<tag>-<suffix>`                                               |
+| Опция       | Env                    | По умолчанию    | Описание                                                                                                          |
+| ----------- | ---------------------- | --------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `--image`   | `RETAG_DOCKER_TAG_IMAGE`   | — (обязательна) | Полный образ. Тег опционален, тогда берётся `latest`. Пример: `harbor.rnds.pro/aggredator/service-uprid3:latest` |
+| `--tag`     | `RETAG_DOCKER_TAG_TAG`     | — (обязательна) | Новый тег                                                                                                         |
+| `--project` | `RETAG_DOCKER_TAG_PROJECT` | —               | Целевой проект Harbor (promotion)                                                                                 |
+| `--api`     | `RETAG_DOCKER_TAG_API`     | `harbor`        | Тип API реестра; реализован только `harbor`                                                                       |
+| `--suffix`  | `RETAG_DOCKER_TAG_SUFFIX`  | —               | Суффикс, добавляемый к **исходному** тегу: `<image>:<tag>-<suffix>`                                               |
 
 Примеры:
 
@@ -128,13 +129,13 @@ retag docker tag --image=harbor.rnds.pro/aggredator/consul:1.20.1 \
 
 Выпуск релиза набора сервисов по манифесту (см. [раздел 5](#5-манифест-релиза-releaseyml)). Команда является субкомандой по умолчанию: `retag release` и `retag release release` эквивалентны.
 
-| Опция        | Env                    | По умолчанию                    | Описание                                         |
-| ------------ | ---------------------- | ------------------------------- | ------------------------------------------------ |
-| `--config`   | `RETAG_RELEASE_CONFIG` | `./release.yml`                 | Путь к манифесту релиза (YAML + шаблонизатор)    |
-| `--name`     | `RETAG_RELEASE_NAME`   | значение `release` из манифеста | Имя релиза (переопределяет манифест)             |
-| `--project`  | `RETAG_TAG_PROJECT`    | —                               | Целевой проект Harbor для promotion всех образов |
-| `--api`      | `RETAG_RELEASE_API`    | `harbor`                        | Тип API реестра                                  |
-| `--manifest` | —                      | `./manifest.md`                 | Файл для выгрузки Markdown-манифеста релиза      |
+| Опция        | Env                      | По умолчанию                    | Описание                                         |
+| ------------ | ------------------------ | ------------------------------- | ------------------------------------------------ |
+| `--config`   | `RETAG_RELEASE_CONFIG`   | `./release.yml`                 | Путь к манифесту релиза (YAML + шаблонизатор)    |
+| `--name`     | `RETAG_RELEASE_NAME`     | значение `release` из манифеста | Имя релиза (переопределяет манифест)             |
+| `--project`  | `RETAG_RELEASE_PROJECT`  | —                               | Целевой проект Harbor для promotion всех образов |
+| `--api`      | `RETAG_RELEASE_API`      | `harbor`                        | Тип API реестра                                  |
+| `--manifest` | `RETAG_RELEASE_MANIFEST` | `./manifest.md`                 | Файл для выгрузки Markdown-манифеста релиза      |
 
 Что делает команда — см. [6.5. Сценарий релиза](#65-сценарий-релиза-команда-retag-release).
 
@@ -303,24 +304,33 @@ Docker-конфиг берётся из env `DOCKER_AUTH_CONFIG` (JSON, форм
 
 ## 8. Переменные окружения
 
-Префикс утилиты — `RETAG`. Фактическое поведение (см. также [11](#11-ограничения-и-известные-особенности)):
+Префикс утилиты — `RETAG`.
 
-| Переменная                 | Команда                 | По умолчанию            | Назначение                                         |
-| -------------------------- | ----------------------- | ----------------------- | -------------------------------------------------- |
-| `GITLAB_API_ENDPOINT`      | repo tag, release       | —                       | URL GitLab API                                     |
-| `GITLAB_API_PRIVATE_TOKEN` | repo tag, release       | —                       | токен GitLab                                       |
-| `DOCKER_AUTH_CONFIG`       | docker tag, release     | `~/.docker/config.json` | docker-конфиг с `auths`                            |
-| `RETAG_TAG_REF`            | repo tag                | `master`                | refspec источника тега                             |
-| `RETAG_TAG_IMAGE`          | docker tag              | — (обязательна)         | образ для ретеггирования                           |
-| `RETAG_TAG_TAG`            | docker tag              | — (обязательна)         | новый тег                                          |
-| `RETAG_TAG_PROJECT`        | docker tag, **release** | —                       | целевой проект Harbor                              |
-| `RETAG_TAG_API`            | docker tag              | `harbor`                | тип API реестра                                    |
-| `RETAG_TAG_SUFFIX`         | docker tag              | —                       | суффикс исходного тега                             |
-| `RETAG_RELEASE_CONFIG`     | release                 | `./release.yml`         | путь к манифесту                                   |
-| `RETAG_RELEASE_API`        | release                 | `harbor`                | тип API реестра                                    |
-| `RETAG_RELEASE_NAME`       | release                 | `release` из манифеста  | имя релиза                                         |
+**Правило именования**: переменная окружения привязана к опции команды и повторяет структуру команды:
 
-`--manifest` (выходной Markdown-файл) переменной окружения не имеет.
+- опция команды верхнего уровня: `retag release --config` → `RETAG_RELEASE_CONFIG`;
+- опция вложенной команды: `retag repo tag --ref` → `RETAG_REPO_TAG_REF`; `retag docker tag --image` → `RETAG_DOCKER_TAG_IMAGE`.
+
+Глобальные параметры (авторизация) к конкретным командам не привязаны и собственных имён не меняют: `GITLAB_API_ENDPOINT`, `GITLAB_API_PRIVATE_TOKEN`, `DOCKER_AUTH_CONFIG`.
+
+| Переменная                   | Команда             | По умолчанию            | Назначение                                       |
+| ---------------------------- | ------------------- | ----------------------- | ------------------------------------------------ |
+| `GITLAB_API_ENDPOINT`        | repo tag, release   | —                       | URL GitLab API                                   |
+| `GITLAB_API_PRIVATE_TOKEN`   | repo tag, release   | —                       | токен GitLab                                     |
+| `DOCKER_AUTH_CONFIG`         | docker tag, release | `~/.docker/config.json` | docker-конфиг с `auths`                          |
+| `RETAG_REPO_TAG_REF`         | repo tag            | `master`                | refspec источника тега                           |
+| `RETAG_REPO_TAG_MESSAGE`     | repo tag            | —                       | сообщение тега                                   |
+| `RETAG_REPO_TAG_FORCE`       | repo tag            | `false`                 | перезапись существующего тега (`--force`)        |
+| `RETAG_DOCKER_TAG_IMAGE`     | docker tag          | — (обязательна)         | образ для ретеггирования                         |
+| `RETAG_DOCKER_TAG_TAG`       | docker tag          | — (обязательна)         | новый тег                                        |
+| `RETAG_DOCKER_TAG_PROJECT`   | docker tag          | —                       | целевой проект Harbor (promotion)                |
+| `RETAG_DOCKER_TAG_API`       | docker tag          | `harbor`                | тип API реестра                                  |
+| `RETAG_DOCKER_TAG_SUFFIX`    | docker tag          | —                       | суффикс исходного тега                           |
+| `RETAG_RELEASE_CONFIG`       | release             | `./release.yml`         | путь к манифесту                                 |
+| `RETAG_RELEASE_NAME`         | release             | `release` из манифеста  | имя релиза                                       |
+| `RETAG_RELEASE_PROJECT`      | release             | —                       | целевой проект Harbor для promotion всех образов |
+| `RETAG_RELEASE_API`          | release             | `harbor`                | тип API реестра                                  |
+| `RETAG_RELEASE_MANIFEST`     | release             | `./manifest.md`         | файл выгрузки Markdown-манифеста релиза          |
 
 ## 9. Логирование
 
@@ -348,6 +358,5 @@ Docker-конфиг берётся из env `DOCKER_AUTH_CONFIG` (JSON, форм
 2. **Content-Type манифеста** — фиксированный `application/vnd.docker.distribution.manifest.v2+json` (docker schema v2); работа с OCI-манифестами не заявлена (валидация ответа допускает также index/list — поле `manifests`).
 3. **`retag docker tag --image`**: имя реестра с явным портом (напр. `host:5000/img:tag`) не поддерживается.
 4. **Формат репозитория в манифесте**: ожидается SSH-форма `git@host:group/project.git` — из неё вычисляется имя GitLab-проекта. HTTPS-URL дадут неверное имя.
-5. **Расхождение справки и фактического поведения** (команда `retag release`): для `--project` фактически читается `RETAG_TAG_PROJECT` (в справке — `RETAG_RELEASE_PROJECT`); для `--api` — `RETAG_RELEASE_API` (в справке — `RETAG_TAG_API`).
-6. **Тег исходного образа при релизе** — всегда короткий SHA (8 симв.) ревизии + суффикс.
-7. Сообщение git-тега релиза содержит локальное время машины в ISO8601.
+5. **Тег исходного образа при релизе** — всегда короткий SHA (8 симв.) ревизии + суффикс.
+6. Сообщение git-тега релиза содержит локальное время машины в ISO8601.
