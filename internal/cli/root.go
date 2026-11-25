@@ -1,21 +1,46 @@
-// Package cli определяет команды утилиты retag (спека: docs/FUNCTIONAL.md, раздел 3–5).
+// Package cli определяет команды утилиты retag (спека: docs/FUNCTIONAL.md, разделы 3–5).
 package cli
 
 import (
+	"errors"
 	"fmt"
+	"io"
+	"os"
 
 	"github.com/spf13/cobra"
 
+	"github.com/RnD-Soft/retag/internal/gitlab"
+	"github.com/RnD-Soft/retag/internal/log"
+	"github.com/RnD-Soft/retag/internal/registry"
+	"github.com/RnD-Soft/retag/internal/release"
 	"github.com/RnD-Soft/retag/internal/version"
 )
 
-// verbose — глобальная опция --verbose: debug-уровень логирования.
+// verbose — глобальная опция --verbose: debug-уровень логирования (спека 3).
 var verbose bool
 
-var rootCmd = &cobra.Command{
-	Use:   "retag",
-	Short: "Управление тегами в GitLab и Docker Registry (Harbor)",
-	Long: `Retag — CLI-утилита для автоматизации тегирования и релизного процесса
+// logger — логгер команд пакета (спека 9). Создаётся в PersistentPreRun
+// корневой команды перед RunE любой подкоманды (подкоманды пакета его
+// не переопределяют, поэтому выполняется всегда). Пакетная переменная:
+// команды пишут в неё, тесты подменяют приёмник вывода через logOut.
+var logger *log.Logger
+
+// logOut — приёмник вывода логгера (спека 9: STDOUT); пакетная
+// переменная — в тестах подменяется буфером.
+var logOut io.Writer = os.Stdout
+
+// rootCmd — корневая команда (production-экземпляр). Собирается
+// конструктором newRootCmd: тесты строят через него же свежие деревья
+// команд — env-дефолты флагов читаются на момент создания конструктора,
+// а значения флагов не протекают между запусками.
+var rootCmd = newRootCmd()
+
+// newRootCmd создаёт корневую команду утилиты.
+func newRootCmd() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "retag",
+		Short: "Управление тегами в GitLab и Docker Registry (Harbor)",
+		Long: `Retag — CLI-утилита для автоматизации тегирования и релизного процесса
 в связке GitLab + Docker Registry (Harbor).
 
 Возможности:
@@ -27,11 +52,27 @@ var rootCmd = &cobra.Command{
   GITLAB_API_ENDPOINT       — базовый URL GitLab API (напр. https://br.rnds.pro/api/v4)
   GITLAB_API_PRIVATE_TOKEN  — приватный токен GitLab
   DOCKER_AUTH_CONFIG        — docker-конфиг с auths (или ~/.docker/config.json)`,
-	// Cobra сам добавляет флаг --version (и -v) при непустом Version;
-	// формат вывода задаётся в init по гайду VERSIONING §7.
-	Version: version.GetVersion(),
-	// Ошибки выполнения не должны сопровождаться печатью всего help.
-	SilenceUsage: true,
+		// Cobra сам добавляет флаг --version (и -v) при непустом Version;
+		// формат вывода задаётся шаблоном по гайду VERSIONING §7.
+		Version: version.GetVersion(),
+		// Ошибки выполнения не должны сопровождаться печатью всего help.
+		SilenceUsage: true,
+		// Логгер обязан существовать к моменту RunE любой подкоманды:
+		// cobra вызывает PersistentPreRun ближайшей команды, где он
+		// определён, — подкоманды пакета его не переопределяют.
+		PersistentPreRun: func(cmd *cobra.Command, args []string) {
+			logger = log.New(logOut, verbose)
+		},
+	}
+
+	cmd.SetVersionTemplate(version.Line("retag") + "\n")
+
+	cmd.PersistentFlags().BoolVar(&verbose, "verbose", false,
+		"подробный вывод (debug-уровень логирования)")
+
+	cmd.AddCommand(versionCmd)
+
+	return cmd
 }
 
 var versionCmd = &cobra.Command{
@@ -45,14 +86,42 @@ var versionCmd = &cobra.Command{
 	},
 }
 
-func init() {
-	rootCmd.SetVersionTemplate(version.Line("retag") + "\n")
-
-	rootCmd.PersistentFlags().BoolVar(&verbose, "verbose", false,
-		"подробный вывод (debug-уровень логирования)")
-
-	rootCmd.AddCommand(versionCmd)
+// gitlabEnv читает параметры GitLab API из переменных окружения (спека
+// 7.1); отсутствующая переменная — понятная ошибка с её именем.
+func gitlabEnv() (endpoint, token string, err error) {
+	endpoint = os.Getenv("GITLAB_API_ENDPOINT")
+	if endpoint == "" {
+		return "", "", errors.New("GITLAB_API_ENDPOINT не задан")
+	}
+	token = os.Getenv("GITLAB_API_PRIVATE_TOKEN")
+	if token == "" {
+		return "", "", errors.New("GITLAB_API_PRIVATE_TOKEN не задан")
+	}
+	return endpoint, token, nil
 }
+
+// newGitLabClient создаёт клиента GitLab для команды release (спека
+// 4.3); пакетная переменная — подмена фейком в тестах.
+var newGitLabClient = func() (release.GitLabAPI, error) {
+	endpoint, token, err := gitlabEnv()
+	if err != nil {
+		return nil, err
+	}
+	return gitlab.New(endpoint, token), nil
+}
+
+// newRegistryClient создаёт клиента реестра образов для команд docker
+// tag и release (спека 4.2–4.3); пакетная переменная — подмена фейком
+// в тестах.
+var newRegistryClient = func(api string) release.RegistryAPI {
+	return registry.New(api)
+}
+
+// Проверка реализации интерфейсов реальными клиентами (на этапе компиляции).
+var (
+	_ release.GitLabAPI   = (*gitlab.Client)(nil)
+	_ release.RegistryAPI = (*registry.Client)(nil)
+)
 
 // Execute запускает CLI.
 func Execute() error {
