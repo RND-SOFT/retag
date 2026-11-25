@@ -1,6 +1,9 @@
 package version
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestVersionNotEmpty(t *testing.T) {
 	if Version == "" {
@@ -42,5 +45,45 @@ func TestGetters(t *testing.T) {
 	}
 	if GetGoVersion() != GoVersion {
 		t.Errorf("GetGoVersion() = %q, want %q", GetGoVersion(), GoVersion)
+	}
+}
+
+func TestLine(t *testing.T) {
+	origCommit, origBuild := GitCommit, BuildTime
+	defer func() { GitCommit, BuildTime = origCommit, origBuild }()
+
+	cases := []struct {
+		name         string
+		commit       string
+		buildTime    string
+		wantContains string
+	}{
+		{
+			name:         "полные метаданные",
+			commit:       "1234567890abcdef",
+			buildTime:    "2026-11-25T21:13:45Z",
+			wantContains: "retag version " + Version + " (commit 1234567, built 2026-11-26T00:13 MSK)",
+		},
+		{
+			name:         "короткий коммит",
+			commit:       "abc1234",
+			buildTime:    "2026-11-25T21:13:45Z",
+			wantContains: "commit abc1234",
+		},
+		{
+			name:         "unknown-время как есть",
+			commit:       "abc1234",
+			buildTime:    "unknown",
+			wantContains: "built unknown",
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			GitCommit, BuildTime = c.commit, c.buildTime
+			got := Line("retag")
+			if !strings.Contains(got, c.wantContains) {
+				t.Errorf("Line(\"retag\") = %q, want contains %q", got, c.wantContains)
+			}
+		})
 	}
 }

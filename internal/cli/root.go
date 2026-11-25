@@ -27,7 +27,8 @@ var rootCmd = &cobra.Command{
   GITLAB_API_ENDPOINT       — базовый URL GitLab API (напр. https://br.rnds.pro/api/v4)
   GITLAB_API_PRIVATE_TOKEN  — приватный токен GitLab
   DOCKER_AUTH_CONFIG        — docker-конфиг с auths (или ~/.docker/config.json)`,
-	// Cobra сам добавляет флаг --version (и -v) при непустом Version.
+	// Cobra сам добавляет флаг --version (и -v) при непустом Version;
+	// формат вывода задаётся в init по гайду VERSIONING §7.
 	Version: version.GetVersion(),
 	// Ошибки выполнения не должны сопровождаться печатью всего help.
 	SilenceUsage: true,
@@ -38,15 +39,15 @@ var versionCmd = &cobra.Command{
 	Aliases: []string{"v"},
 	Short:   "Показать версию и метаданные сборки",
 	RunE: func(cmd *cobra.Command, args []string) error {
-		fmt.Fprintf(cmd.OutOrStdout(), "retag %s\n", version.GetVersion())
-		fmt.Fprintf(cmd.OutOrStdout(), "  commit:     %s\n", version.GetGitCommit())
-		fmt.Fprintf(cmd.OutOrStdout(), "  built at:   %s\n", version.GetBuildTime())
+		fmt.Fprintln(cmd.OutOrStdout(), version.Line("retag"))
 		fmt.Fprintf(cmd.OutOrStdout(), "  go version: %s\n", version.GetGoVersion())
 		return nil
 	},
 }
 
 func init() {
+	rootCmd.SetVersionTemplate(version.Line("retag") + "\n")
+
 	rootCmd.PersistentFlags().BoolVar(&verbose, "verbose", false,
 		"подробный вывод (debug-уровень логирования)")
 
