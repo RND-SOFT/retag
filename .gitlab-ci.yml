@@ -25,10 +25,7 @@ stages:
     paths:
       - .coverage
 
-ruby-2.6:
-  extends: .test
-  variables:
-    CASE: '2.6'
+
     
 ruby-3.0:
   extends: .test
@@ -39,6 +36,11 @@ ruby-3.2:
   extends: .test
   variables:
     CASE: '3.2'
+
+ruby-3.4:
+  extends: .test
+  variables:
+    CASE: '3.4'
 
 
 build:

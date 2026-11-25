@@ -1,4 +1,4 @@
-ARG RUBY_VERSION=2.5
+ARG RUBY_VERSION=3.4
 
 FROM ruby:${RUBY_VERSION}-alpine
 
@@ -18,7 +18,8 @@ ADD Gemfile Gemfile.lock *.gemspec /home/app/
 ADD lib/retag/version.rb /home/app/lib/retag/
 
 RUN set -ex \
-  && gem install bundler -v 2.4.22 \
+  && gem install bundler -v 2.5.23 \
+  && bundle update --bundler \
   && bundle install --jobs=3 \
   && gem cleanup  \
   && rm -rf /tmp/* /var/tmp/* /usr/src/ruby /root/.gem /usr/local/bundle/cache

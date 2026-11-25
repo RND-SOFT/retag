@@ -3,14 +3,6 @@ version: "2.3"
 
 
 services:
-  test-2.6:
-    build:
-      context: .
-      args:
-        RUBY_VERSION: 2.6
-    image: retag-tests:2.6
-    working_dir: /home/app
-    
   test-3.0:
     build:
       context: .
@@ -28,5 +20,12 @@ services:
     working_dir: /home/app
     
     
+  test-3.4:
+    build:
+      context: .
+      args:
+        RUBY_VERSION: 3.4
+    image: retag-tests:3.4
+    working_dir: /home/app
 
 
