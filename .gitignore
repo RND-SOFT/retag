@@ -121,3 +121,7 @@ passenger.*.pid.lock
 /yarn-error.log
 yarn-debug.log*
 .yarn-integrity
+
+# golang build artifacts
+/bin/
+VERSION-*
