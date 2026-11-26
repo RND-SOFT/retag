@@ -6,7 +6,12 @@ This document provides guidelines for autonomous coding agents working on this r
 
 ## Суть проекта и его основные характеристики
 
-НАДО ЗАПОЛНИТЬ
+- **Retag** — CLI-утилита (Go + cobra) для тегирования git (GitLab API v4) и docker (Registry V2 / Harbor) репозиториев: ретеггирование образов без скачивания, promotion между проектами, теги GitLab, сборные релизы по манифесту `release.yml`.
+- Источник требований — `docs/FUNCTIONAL.md`.
+- Версия — в файле `internal/version/VERSION` (корневой симлинк `VERSION`), встраивается через `go:embed` по гайду [guides/VERSIONING.md]; метаданные сборки — через `ldflags` (Makefile).
+- Чистый Go: без cgo и вызовов внешних бинарников (git/curl не используются) — кросс-платформенная сборка.
+- Время — всегда MSK (UTC+3), в том числе в сообщениях тегов и выводе версии.
+- Устаревшая Ruby-версия — в `ruby/` (не развивается).
 
 ## Корпоративные инструменты
 
@@ -16,8 +21,6 @@ This document provides guidelines for autonomous coding agents working on this r
 
 Общие (доступ через `glab`):
   - [guides/VERSIONING.md](https://br.rnds.pro/aggredator/infra/guides/-/raw/master/VERSIONING.md) - работа с версиями в Go-проектах
-  - [guides/golang/MIGRATIONS.md](https://br.rnds.pro/aggredator/infra/guides/-/raw/master/golang/MIGRATIONS.md) - Организация миграций PostgreSQL 
-  - [guides/golang/DESIGN.md](https://br.rnds.pro/aggredator/infra/guides/-/raw/master/golang/DESIGN.md) - Golang WebUI Design Styling - основные принципы и правила
 
 
 ## Правила
@@ -52,6 +55,7 @@ This document provides guidelines for autonomous coding agents working on this r
 ## Руководства и спецификации
 
 - `README.md` - Общее описание целей и задач для данного проекта и правила использования.
+- `docs/FUNCTIONAL.md` - функциональная спецификация (источник требований).
 
 
 ## Technology Stack

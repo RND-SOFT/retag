@@ -26,4 +26,19 @@ fmt:
 vet:
 	go vet ./...
 
-.PHONY: build release test fmt vet
+# dist: кросс-сборка бинарников для поддерживаемых платформ (чистый Go, без cgo)
+# и чексуммы; артефакты для релиза (GitLab Release, generic packages).
+PLATFORMS := linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64
+
+dist:
+	@rm -rf dist && mkdir -p dist
+	@for t in $(PLATFORMS); do \
+		os=$${t%/*}; arch=$${t#*/}; ext=""; \
+		if [ $$os = windows ]; then ext=".exe"; fi; \
+		echo "building dist/retag-$$os-$$arch$$ext"; \
+		CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch \
+			go build -trimpath -ldflags "-s -w $(LDFLAGS)" -o dist/retag-$$os-$$arch$$ext ./cmd/retag; \
+	done
+	cd dist && sha256sum retag-* > checksums.txt
+
+.PHONY: build release test fmt vet dist

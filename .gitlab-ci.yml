@@ -1,109 +1,117 @@
+# CI: test → build → upload → release.
+# upload/release выполняются только для тегов (git tag v… → пайплайн релиза:
+# бинарники выгружаются в Generic Package Registry и публикуется GitLab Release
+# со ссылками-ассетами; см. docs: user/project/releases + user/packages/generic_packages).
+
 stages:
-  - tests
+  - test
   - build
-  - deploy
+  - upload
+  - release
 
-.test:
-  image: rnds/ruby:2.5-test
-  stage: tests
+# Общий контекст Go-джоб: чистый Go без cgo (кросс-платформенность),
+# кэш модулей и сборки внутри проекта.
+.go:
+  image: golang:1.27
   variables:
-    COMPOSE_PROJECT_NAME: retag_${CI_PIPELINE_ID}_${CI_JOB_ID}
-    GIT_BRANCH: ${CI_COMMIT_REF_NAME}
-    GIT_COMMIT: ${CI_COMMIT_SHA}
-  script:
-    - docker-compose build --force-rm --pull test-${CASE}
-    - docker-compose up --force-recreate -t 1 --remove-orphans -d test-${CASE}
-    - docker-compose exec -T test-${CASE} rspec | tee .coverage
-    - docker-compose exec -T test-${CASE} cat rspec.xml > rspec-${CASE}.xml
-  after_script:
-    - docker-compose down -v --remove-orphans
-  coverage: '/\(\d+.\d+\%\) covered/'
-  artifacts:
-    reports:
-      junit: rspec*.xml
-    name: "coverage"
-    paths:
-      - .coverage
-
-
-    
-ruby-3.2:
-  extends: .test
-  variables:
-    CASE: '3.2'
-
-ruby-3.4:
-  extends: .test
-  variables:
-    CASE: '3.4'
-
-
-build:
-  image: rnds/ruby:2.5-test
-  stage: build
-  variables:
-    BUILDVERSION: ${CI_PIPELINE_ID}
-  script:
-    - bundle install --jobs=3 --path vendor/bundle && bundle package --all
-    - gem build `ls | grep gemspec`
+    CGO_ENABLED: "0"
+    GOPATH: "$CI_PROJECT_DIR/.go"
+    GOCACHE: "$CI_PROJECT_DIR/.cache/go-build"
   cache:
+    key: go-modules
     paths:
-      - vendor/bundle
-      - vendor/cache
-  artifacts:
-    name: "gem"
-    paths:
-      - ./*.gem
-  only:
-    - master
+      - .go/pkg/mod/
+      - .cache/go-build/
 
-pushgem:
-  image: rnds/ruby:2.5-test
-  stage: deploy
-  script:
-    - mkdir -p ~/.gem
-    - 'echo ":rubygems_api_key: ${RUBYGEMS_KEY}" > ~/.gem/credentials'
-    - chmod 600 ~/.gem/credentials
-    - export GEMFILE=`ls *.gem | tail -n 1`
-    - gem push $GEMFILE
-  only:
-    - master
-
-.rebuild:
-  stage: prepare
-  retry: 2
-  image: harbor.rnds.pro/aggredator/cirunner-alpine:3.2
-
-rebuild:aggimages:
-  stage: deploy
-  when: manual
-  needs: [pushgem]
-  trigger:
-    project: aggredator/core/base
-    strategy: depend
+# Линтеры и тесты — одной джобой: gofmt, go vet, go test -race.
+# CGO_ENABLED=1 — только для этой джобы: race-детектор требует cgo
+# (в образе golang есть gcc); прод-сборка (build/dist) остаётся без cgo.
+lint-and-test:
+  extends: .go
+  stage: test
   variables:
-    TRIGGER_JOB: runner
-    NO_CACHE: 1
-  only:
-    - master
+    CGO_ENABLED: "1"
+  script:
+    - go version
+    - test -z "$(gofmt -l cmd internal)" || { echo 'нужно gofmt:'; gofmt -l cmd internal; exit 1; }
+    - go vet ./...
+    - go test -race -coverprofile=coverage.out ./...
+    - go tool cover -func=coverage.out | tail -1
+  coverage: '/^total:\s+\(statements\)\s+(\d+\.\d+)%/'
+  artifacts:
+    paths:
+      - coverage.out
+    expire_in: 1 week
 
-# badges:
-#   image: rnds/ruby:2.5-test
-#   stage: deploy
-#   allow_failure: true
-#   variables:
-#     BRANCH_LOCK: ci/${CI_PROJECT_NAME}/${CI_COMMIT_REF_SLUG}
-#     ENV_LOCK: ci/${CI_PROJECT_NAME}/${CI_ENVIRONMENT_SLUG}
-#     BADGES: https://lysander.rnds.pro/api/v1/badges/lusnoc
-#   script:
-#     - bundle audit update
-#     - bundle audit || true
-#     - bundle outdated --only-explicit --no-pre --group default || true
-#     - vulnerable=$(bundle audit | grep "Name:" | sort | uniq | wc -l) || true
-#     - outdated=$(bundle outdated --only-explicit --no-pre --group default | grep "*" | wc -l) || true
-#     - curl -X PUT --oauth2-bearer ${BADGE_TOKEN} "${BADGES}_vulnerable.json?badge[message]=$(bundle audit | grep "Name:" | sort | uniq | wc -l)%20gems" || true
-#     - curl -X PUT --oauth2-bearer ${BADGE_TOKEN} "${BADGES}_outdated.json?badge[message]=$(bundle outdated --only-explicit --no-pre --group default | grep "*" | wc -l)%20gems" || true
-#     - curl -X PUT --oauth2-bearer ${BADGE_TOKEN} "${BADGES}_quality.json?badge[message]=$(rubycritic -f lint lib | tail -n 1 | cut -d ' ' -f2)%25" || true
-#     - curl -X PUT --oauth2-bearer ${BADGE_TOKEN} "${BADGES}_coverage.json?badge[message]=$(cat .coverage | ruby -e 'puts /\((\d+.\d+)\%\) covered/.match(STDIN.read)[1]')%25" || true
-#   only: 
-#    - master
+# Сборка бинарников всех поддерживаемых платформ + чексуммы (Makefile, цель dist).
+build:
+  extends: .go
+  stage: build
+  script:
+    - make dist
+  artifacts:
+    name: "retag-${CI_COMMIT_REF_SLUG}"
+    paths:
+      - dist/
+    expire_in: 1 week
+
+# Выгрузка бинарников релиза в Generic Package Registry (JOB-TOKEN).
+upload:
+  stage: upload
+  image: curlimages/curl:8.9.1
+  needs:
+    - job: build
+      artifacts: true
+  rules:
+    - if: $CI_COMMIT_TAG
+  script:
+    - |
+      set -e
+      for file in dist/retag-* dist/checksums.txt; do
+        name=$(basename "$file")
+        echo "uploading ${name}"
+        curl --silent --show-error --fail-with-body \
+          --header "JOB-TOKEN: ${CI_JOB_TOKEN}" \
+          --upload-file "${file}" \
+          "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/retag/${CI_COMMIT_TAG}/${name}"
+      done
+
+# GitLab Release: публикуется при теге; ассеты — ссылки на бинарники в
+# Generic Package Registry (переменные CI_* предопределены и раскрываются
+# в release-секции; задавать их в script нельзя — док: ci/yaml/release).
+release:
+  stage: release
+  image: registry.gitlab.com/gitlab-org/cli:v1.58.0
+  needs:
+    - job: upload
+  rules:
+    - if: $CI_COMMIT_TAG
+  script:
+    - echo "Creating release ${CI_COMMIT_TAG}"
+  release:
+    name: "Release ${CI_COMMIT_TAG}"
+    description: "Retag ${CI_COMMIT_TAG}. Бинарники — в разделе Assets (generic packages)."
+    tag_name: "${CI_COMMIT_TAG}"
+    assets:
+      links:
+        - name: "retag linux/amd64"
+          url: "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/retag/${CI_COMMIT_TAG}/retag-linux-amd64"
+          link_type: other
+        - name: "retag linux/arm64"
+          url: "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/retag/${CI_COMMIT_TAG}/retag-linux-arm64"
+          link_type: other
+        - name: "retag darwin/amd64"
+          url: "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/retag/${CI_COMMIT_TAG}/retag-darwin-amd64"
+          link_type: other
+        - name: "retag darwin/arm64"
+          url: "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/retag/${CI_COMMIT_TAG}/retag-darwin-arm64"
+          link_type: other
+        - name: "retag windows/amd64"
+          url: "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/retag/${CI_COMMIT_TAG}/retag-windows-amd64.exe"
+          link_type: other
+        - name: "retag windows/arm64"
+          url: "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/retag/${CI_COMMIT_TAG}/retag-windows-arm64.exe"
+          link_type: other
+        - name: "checksums (sha256)"
+          url: "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/retag/${CI_COMMIT_TAG}/checksums.txt"
+          link_type: other

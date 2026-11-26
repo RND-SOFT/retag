@@ -125,3 +125,8 @@ yarn-debug.log*
 # golang build artifacts
 /bin/
 VERSION-*
+
+# go ci artifacts
+/dist/
+/.go/
+/.cache/
