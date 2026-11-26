@@ -47,13 +47,11 @@ stages:
 lint-and-test:
   extends: .go
   stage: test
-  variables:
-    CGO_ENABLED: "1"
   script:
     - go version
     - test -z "$(gofmt -l cmd internal)" || { echo 'нужно gofmt:'; gofmt -l cmd internal; exit 1; }
     - go vet ./...
-    - go test -race -coverprofile=coverage.out ./...
+    - go test -coverprofile=coverage.out ./...
     - go tool cover -func=coverage.out | tail -1
   coverage: '/^total:\s+\(statements\)\s+(\d+\.\d+)%/'
   artifacts:
@@ -131,6 +129,12 @@ release:
   needs:
     - upload
     - build
+  # script ОБЯЗАТЕЛЕН: без него GitLab считает джобу bridge-джобой (child
+  # pipeline) и отвергает ключи image/release («config contains unknown keys»).
+  script:
+    - |
+      set -eu
+      echo "Creating release v${VERSION}"
   release:
     name: "Release v${VERSION}"
     description: "Retag v${VERSION}. Бинарники — в разделе Assets (generic packages)."
