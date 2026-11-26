@@ -82,13 +82,6 @@ build:
 upload:
   stage: deploy
   image: curlimages/curl:8.9.1
-  # Только default-ветка: версия пакета = VERSION независимо от ветки,
-  # запуск из feature-ветки заливал бы dev-сборки в релизные артефакты.
-  rules:
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-  # Ручной запуск: пайплайн ждёт оператора (статус blocked). allow_failure:
-  # false — пока upload не запущен (или не успешен), release не стартует
-  # и пайплайн не завершается «успешно» без релиза.
   when: manual
   allow_failure: false
   script:
