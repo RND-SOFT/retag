@@ -97,21 +97,6 @@ release:
         - name: "retag linux/amd64"
           url: "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/retag/${CI_COMMIT_TAG}/retag-linux-amd64"
           link_type: other
-        - name: "retag linux/arm64"
-          url: "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/retag/${CI_COMMIT_TAG}/retag-linux-arm64"
-          link_type: other
-        - name: "retag darwin/amd64"
-          url: "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/retag/${CI_COMMIT_TAG}/retag-darwin-amd64"
-          link_type: other
-        - name: "retag darwin/arm64"
-          url: "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/retag/${CI_COMMIT_TAG}/retag-darwin-arm64"
-          link_type: other
-        - name: "retag windows/amd64"
-          url: "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/retag/${CI_COMMIT_TAG}/retag-windows-amd64.exe"
-          link_type: other
-        - name: "retag windows/arm64"
-          url: "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/retag/${CI_COMMIT_TAG}/retag-windows-arm64.exe"
-          link_type: other
         - name: "checksums (sha256)"
           url: "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/retag/${CI_COMMIT_TAG}/checksums.txt"
           link_type: other

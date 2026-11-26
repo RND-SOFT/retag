@@ -28,7 +28,7 @@ vet:
 
 # dist: кросс-сборка бинарников для поддерживаемых платформ (чистый Go, без cgo)
 # и чексуммы; артефакты для релиза (GitLab Release, generic packages).
-PLATFORMS := linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64
+PLATFORMS := linux/amd64 
 
 dist:
 	@rm -rf dist && mkdir -p dist
