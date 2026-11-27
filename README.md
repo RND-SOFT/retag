@@ -69,12 +69,19 @@ retag release --name=v2026.11 --project=aggrelease
 
 ## Разработка
 
+Go 1.27+; задачи сборки, тестов и линтеров — через [Task](https://taskfile.dev) (описаны в `Taskfile.yml`, полный список — `task --list`):
+
 ```bash
-bin/setup        # установка зависимостей
-rake spec        # тесты (RSpec + WebMock + SimpleCov)
-rake             # тесты + RuboCop
-bin/console      # интерактивная консоль гема
+task build       # отладочная сборка для dlv → bin/retag
+task test        # тесты
+task coverage    # тесты с покрытием: coverage.html, junit.xml
+task lint        # golangci-lint
+task dist        # кросс-сборка платформ + чексуммы → dist/
 ```
+
+Версия — из файла `VERSION` (go:embed); метаданные сборки (git-коммит, время, версия Go) — через ldflags.
+
+Устаревшая Ruby-версия — в `ruby/` (`rake spec`, RSpec + WebMock + SimpleCov).
 
 ## Лицензия
 
