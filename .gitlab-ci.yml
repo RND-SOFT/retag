@@ -22,7 +22,7 @@ workflow:
     - when: always
 
 stages:
-  - test
+  - tests
   - build
   - deploy
   - release
@@ -41,12 +41,10 @@ stages:
       - .go/pkg/mod/
       - .cache/go-build/
 
-# Линтеры и тесты — одной джобой: gofmt, go vet, go test -race.
-# CGO_ENABLED=1 — только для этой джобы: race-детектор требует cgo
-# (в образе golang есть gcc); прод-сборка (build/dist) остаётся без cgo.
-lint-and-test:
+# Линтеры и тесты — одной джобой: gofmt, go vet, go test.
+tests:
   extends: .go
-  stage: test
+  stage: tests
   script:
     - go version
     - test -z "$(gofmt -l cmd internal)" || { echo 'нужно gofmt:'; gofmt -l cmd internal; exit 1; }
@@ -79,7 +77,7 @@ build:
     reports:
       dotenv: build.env
 
-# Ручная загрузка: «релиза v<VERSION> нет?» (есть — ошибка) → пакеты.
+
 upload:
   stage: deploy
   image: curlimages/curl:8.9.1
@@ -135,9 +133,7 @@ release:
   # script ОБЯЗАТЕЛЕН: без него GitLab считает джобу bridge-джобой (child
   # pipeline) и отвергает ключи image/release («config contains unknown keys»).
   script:
-    - |
-      set -eu
-      echo "Creating release v${VERSION}"
+    - echo "Creating release v${VERSION}"
   release:
     name: "Release v${VERSION}"
     description: "Retag v${VERSION}. Бинарники — в разделе Assets (generic packages)."
