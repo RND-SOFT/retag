@@ -130,3 +130,10 @@ VERSION-*
 /dist/
 /.go/
 /.cache/
+
+# Taskfile: coverage / junit артефакты (task coverage, task cobertura)
+/profile.cov
+/.coverage.logs
+/junit.xml
+/coverage.html
+/cobertura-coverage.xml

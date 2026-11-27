@@ -8,7 +8,7 @@ This document provides guidelines for autonomous coding agents working on this r
 
 - **Retag** — CLI-утилита (Go + cobra) для тегирования git (GitLab API v4) и docker (Registry V2 / Harbor) репозиториев: ретеггирование образов без скачивания, promotion между проектами, теги GitLab, сборные релизы по манифесту `release.yml`.
 - Источник требований — `docs/FUNCTIONAL.md`.
-- Версия — в файле `internal/version/VERSION` (корневой симлинк `VERSION`), встраивается через `go:embed` по гайду [guides/VERSIONING.md]; метаданные сборки — через `ldflags` (Makefile).
+- Версия — в файле `internal/version/VERSION` (корневой симлинк `VERSION`), встраивается через `go:embed` по гайду [guides/VERSIONING.md]; метаданные сборки — через `ldflags` (Taskfile).
 - Чистый Go: без cgo и вызовов внешних бинарников (git/curl не используются) — кросс-платформенная сборка.
 - Время — всегда MSK (UTC+3), в том числе в сообщениях тегов и выводе версии.
 - Устаревшая Ruby-версия — в `ruby/` (не развивается).

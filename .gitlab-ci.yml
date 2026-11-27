@@ -59,14 +59,17 @@ lint-and-test:
       - coverage.out
     expire_in: 1 week
 
-# Сборка бинарников всех поддерживаемых платформ + чексуммы (Makefile, цель dist).
+# Сборка бинарников всех поддерживаемых платформ + чексуммы (Taskfile, задача dist).
 # build.env — dotenv-артефакт: VERSION из файла становится переменной окружения
 # для джоб upload/release (секция release: файлы читать не умеет).
 build:
   extends: .go
   stage: build
   script:
-    - make dist
+    # task — исполнитель Taskfile; ставим бинарник в образ джобы, сборка
+    # платформ (задача dist) описана в Taskfile.yml, CI её только вызывает.
+    - curl -sSL https://taskfile.dev/install.sh | sh -s -- -b /usr/local/bin
+    - task dist
     - echo "VERSION=$(cat internal/version/VERSION)" > build.env
   artifacts:
     name: "retag-${CI_COMMIT_REF_SLUG}"
