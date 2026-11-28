@@ -418,3 +418,47 @@ func TestWithLogger(t *testing.T) {
 		t.Errorf("debug log must contain HTTP request line, got: %q", out)
 	}
 }
+
+// TestDryRun: GET выполняется и возвращает реальные данные, изменяющие
+// запросы (POST/DELETE) не выполняются, а печатаются DRY-RUN-строкой;
+// вызовы завершаются успехом (спека 3).
+func TestDryRun(t *testing.T) {
+	rec := &reqCapture{}
+	var buf bytes.Buffer
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			t.Errorf("запрос %s %s не должен выполняться в dry-run", r.Method, r.URL.Path)
+		}
+		rec.record(r)
+		fmt.Fprintf(w, `[{"id":%q,"short_id":"1f86c981"}]`, fullSHA)
+	}))
+	t.Cleanup(srv.Close)
+
+	c := New(srv.URL, "secret-token", WithDryRun(true), WithLogger(log.New(&buf, false)))
+
+	if _, err := c.Revision(context.Background(), "g/p", "master"); err != nil {
+		t.Fatalf("Revision (GET) в dry-run: %v", err)
+	}
+	if req := rec.snapshot(); req.Method != http.MethodGet {
+		t.Errorf("к серверу дошёл %s, want GET", req.Method)
+	}
+
+	if err := c.CreateTag(context.Background(), "g/p", "v1", "1f86c981", "msg"); err != nil {
+		t.Fatalf("CreateTag в dry-run: %v", err)
+	}
+	if err := c.DeleteTag(context.Background(), "g/p", "v1"); err != nil {
+		t.Fatalf("DeleteTag в dry-run: %v", err)
+	}
+	if req := rec.snapshot(); req.Method != http.MethodGet {
+		t.Errorf("после dry-run последний запрос = %s, want GET (мутации не выполнялись)", req.Method)
+	}
+
+	for _, want := range []string{
+		"DRY-RUN: HTTP POST " + srv.URL + "/projects/g%2Fp/repository/tags",
+		"DRY-RUN: HTTP DELETE " + srv.URL + "/projects/g%2Fp/repository/tags/v1",
+	} {
+		if !strings.Contains(buf.String(), want) {
+			t.Errorf("лог dry-run не содержит %q:\n%s", want, buf.String())
+		}
+	}
+}

@@ -3,6 +3,8 @@ package cli
 import (
 	"bytes"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -54,10 +56,15 @@ func TestRootHelp(t *testing.T) {
 		"docker",
 		"release",
 		"version",
+		"--dryrun",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("help корня не содержит %q:\n%s", want, out)
 		}
+	}
+	// Автогенерируемая cobra-команда completion отключена (спека 3).
+	if strings.Contains(out, "completion") {
+		t.Errorf("help корня не должен содержать команду completion:\n%s", out)
 	}
 }
 
@@ -151,5 +158,55 @@ func TestVersionCommand(t *testing.T) {
 	}
 	if !strings.Contains(buf.String(), "retag version") {
 		t.Errorf("вывод version не содержит строку версии:\n%s", buf.String())
+	}
+}
+
+// TestCompletionCommandRemoved: автогенерируемая cobra-команда completion
+// отключена — вызов завершается ошибкой «unknown command».
+func TestCompletionCommandRemoved(t *testing.T) {
+	_, err := runCommand(t, "completion", "bash")
+	if err == nil {
+		t.Fatal("ошибка = nil, want unknown command")
+	}
+	if !strings.Contains(err.Error(), "unknown command") {
+		t.Errorf("ошибка = %q, want unknown command", err.Error())
+	}
+}
+
+// TestDryRunFlagAccepted: глобальный флаг --dryrun наследуется
+// подкомандами и разбирается без ошибок.
+func TestDryRunFlagAccepted(t *testing.T) {
+	fake := &fakeRepoTagClient{}
+	stubRepoTagClient(t, fake)
+
+	_, err := runCommand(t, "repo", "tag", "g/p", "v1", "--dryrun")
+	if err != nil {
+		t.Fatalf("repo tag --dryrun: %v", err)
+	}
+}
+
+// TestDryRunWiring: флаг --dryrun доходит от CLI до реального клиента
+// GitLab (фабрика не подменяется): POST создания тега НЕ выполняется,
+// печатается DRY-RUN-строка, сценарий завершается успехом (спека 3).
+func TestDryRunWiring(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("запрос %s %s не должен выполняться в dry-run", r.Method, r.URL.Path)
+	}))
+	t.Cleanup(srv.Close)
+	t.Setenv("GITLAB_API_ENDPOINT", srv.URL)
+	t.Setenv("GITLAB_API_PRIVATE_TOKEN", "secret-token")
+
+	buf, err := runCommand(t, "repo", "tag", "g/p", "v1", "--dryrun")
+	if err != nil {
+		t.Fatalf("repo tag --dryrun: %v", err)
+	}
+
+	for _, want := range []string{
+		"*** DRY-RUN: пробный запуск",
+		"DRY-RUN: HTTP POST " + srv.URL + "/projects/g%2Fp/repository/tags",
+	} {
+		if !strings.Contains(buf.String(), want) {
+			t.Errorf("лог не содержит %q:\n%s", want, buf.String())
+		}
 	}
 }

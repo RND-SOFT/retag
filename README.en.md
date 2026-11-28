@@ -32,6 +32,7 @@ Key properties:
 - release manifest is YAML with Go templates (`env`, `default`);
 - all configuration comes from environment variables (`RETAG_*`, `GITLAB_*`, `DOCKER_AUTH_CONFIG`), which is convenient for CI;
 - colored structured logging with indentation; `--verbose` for debug output;
+- `--dryrun` for a dry run: mutating requests (`PUT`/`POST`/`DELETE`) are printed but not executed (`GET` still runs — the plan is based on real data);
 - pure Go with no cgo and no external tools (git, curl) — a single static binary.
 
 Detailed functional specification: [docs/FUNCTIONAL.md](docs/FUNCTIONAL.md).
@@ -72,6 +73,9 @@ retag repo tag aggredator/service v1.2.3 --ref=master --message="Release v1.2.3"
 
 # --- release a set of services from ./release.yml ---
 retag release --name=v2026.11 --project=aggrelease
+
+# --- preview a release plan without making changes ---
+retag release --name=v2026.11 --project=aggrelease --dryrun
 ```
 
 ## Mirrors

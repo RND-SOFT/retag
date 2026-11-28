@@ -25,6 +25,7 @@ type Client struct {
 	http   *http.Client                            // HTTP-клиент с таймаутом
 	auth   func(host string) (string, bool, error) // Basic-креденшл для хоста реестра
 	logger *log.Logger                             // опциональный логгер HTTP-запросов (debug-уровень, --verbose)
+	dryrun bool                                    // --dryrun: изменяющие запросы (не-GET) не выполняются, а печатаются
 }
 
 // Option — настройка клиента.
@@ -34,6 +35,13 @@ type Option func(*Client)
 // (спека, раздел 9: --verbose печатаёт выполняемые HTTP-запросы).
 func WithLogger(lg *log.Logger) Option {
 	return func(c *Client) { c.logger = lg }
+}
+
+// WithDryRun включает пробный режим (спека 3, --dryrun): изменяющие
+// запросы (не-GET) не выполняются, а печатаются в лог; читающие (GET)
+// выполняются как обычно.
+func WithDryRun(enabled bool) Option {
+	return func(c *Client) { c.dryrun = enabled }
 }
 
 // New создаёт клиента; api — тип API реестра (спека: реализован только "harbor").
@@ -167,7 +175,14 @@ func (c *Client) Retag(ctx context.Context, img Image, newTag, newProject string
 // do выполняет запрос и возвращает тело ответа. Тело читается всегда, затем
 // проверяется статус: не-2xx — *apierr.Error (спека 10).
 // При WithLogger запрос логируется в debug-уровень (спека 9).
+// В пробном режиме (спека 3) изменяющий запрос не выполняется: печатается
+// DRY-RUN-строка и возвращается успех без обращения к реестру.
 func (c *Client) do(req *http.Request) ([]byte, error) {
+	if c.dryrun && req.Method != http.MethodGet {
+		c.dryRun(req.Method, req.URL.String())
+		return nil, nil
+	}
+
 	url := req.URL.String()
 
 	resp, err := c.http.Do(req)
@@ -228,6 +243,16 @@ func validateManifest(full string, body []byte) error {
 		return fmt.Errorf("invalid manifest for %s: %s", full, strings.TrimSpace(string(body)))
 	}
 	return nil
+}
+
+// dryRun печатает пропускаемый в пробном режиме запрос (спека 3, 9):
+// строка «DRY-RUN: HTTP <метод> <URL>» — info-уровень, приглушённый серый
+// (формат отладочной строки HTTP-запроса без статуса ответа).
+func (c *Client) dryRun(method, u string) {
+	if c.logger == nil {
+		return
+	}
+	c.logger.Infof("%s", c.logger.Gray("DRY-RUN: HTTP "+method+" "+u))
 }
 
 // flatRepo — имя целевого репозитория Harbor (спека 6.2): путь репозитория,

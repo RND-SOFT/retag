@@ -29,6 +29,7 @@ type Client struct {
 	token    string       // приватный токен (GITLAB_API_PRIVATE_TOKEN)
 	http     *http.Client // переиспользуемый клиент с таймаутом
 	logger   *log.Logger  // опциональный логгер HTTP-запросов (debug-уровень, --verbose)
+	dryrun   bool         // --dryrun: изменяющие запросы (не-GET) не выполняются, а печатаются
 }
 
 // Option — настройка клиента.
@@ -38,6 +39,13 @@ type Option func(*Client)
 // (спека, раздел 9: --verbose печатаёт выполняемые HTTP-запросы).
 func WithLogger(lg *log.Logger) Option {
 	return func(c *Client) { c.logger = lg }
+}
+
+// WithDryRun включает пробный режим (спека 3, --dryrun): изменяющие
+// запросы (не-GET) не выполняются, а печатаются в лог; читающие (GET)
+// выполняются как обычно.
+func WithDryRun(enabled bool) Option {
+	return func(c *Client) { c.dryrun = enabled }
 }
 
 // New создаёт клиента. endpoint — GITLAB_API_ENDPOINT (напр.
@@ -176,7 +184,14 @@ func (c *Client) apiURL(segments ...string) string {
 // (спека 7.1), всегда дочитывает тело ответа до проверки статуса
 // (спека 10: тело ответа — часть ошибки) и возвращает статус и тело.
 // При WithLogger запрос логируется в debug-уровень (спека 9).
+// В пробном режиме (спека 3) изменяющий запрос не выполняется: печатается
+// DRY-RUN-строка и возвращается успех без обращения к API.
 func (c *Client) do(ctx context.Context, method, u string, body io.Reader, contentType string) (int, []byte, error) {
+	if c.dryrun && method != http.MethodGet {
+		c.dryRun(method, u)
+		return http.StatusOK, nil, nil
+	}
+
 	req, err := http.NewRequestWithContext(ctx, method, u, body)
 	if err != nil {
 		return 0, nil, err
@@ -200,6 +215,16 @@ func (c *Client) do(ctx context.Context, method, u string, body io.Reader, conte
 		c.logger.Debugf("HTTP %s %s → %d", method, u, resp.StatusCode)
 	}
 	return resp.StatusCode, data, nil
+}
+
+// dryRun печатает пропускаемый в пробном режиме запрос (спека 3, 9):
+// строка «DRY-RUN: HTTP <метод> <URL>» — info-уровень, приглушённый серый
+// (формат отладочной строки HTTP-запроса без статуса ответа).
+func (c *Client) dryRun(method, u string) {
+	if c.logger == nil {
+		return
+	}
+	c.logger.Infof("%s", c.logger.Gray("DRY-RUN: HTTP "+method+" "+u))
 }
 
 // noRevision — ошибка «ревизия не найдена» (спека 10).

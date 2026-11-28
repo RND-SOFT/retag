@@ -19,6 +19,10 @@ import (
 // verbose — глобальная опция --verbose: debug-уровень логирования (спека 3).
 var verbose bool
 
+// dryrun — глобальная опция --dryrun: пробный запуск (спека 3) —
+// изменяющие HTTP-запросы (не-GET) печатаются, но не выполняются.
+var dryrun bool
+
 // logger — логгер команд пакета (спека 9). Создаётся в PersistentPreRun
 // корневой команды перед RunE любой подкоманды (подкоманды пакета его
 // не переопределяют, поэтому выполняется всегда). Пакетная переменная:
@@ -55,6 +59,9 @@ func newRootCmd() *cobra.Command {
 		// Cobra сам добавляет флаг --version (и -v) при непустом Version;
 		// формат вывода задаётся шаблоном по гайду VERSIONING §7.
 		Version: version.GetVersion(),
+		// Автогенерируемая cobra-команда completion не поставляется
+		// утилитой — отключена (спека 3: только перечисленные команды).
+		CompletionOptions: cobra.CompletionOptions{DisableDefaultCmd: true},
 		// Ошибки выполнения не должны сопровождаться печатью всего help.
 		SilenceUsage: true,
 		// Логгер обязан существовать к моменту RunE любой подкоманды:
@@ -62,6 +69,13 @@ func newRootCmd() *cobra.Command {
 		// определён, — подкоманды пакета его не переопределяют.
 		PersistentPreRun: func(cmd *cobra.Command, args []string) {
 			logger = log.New(logOut, verbose)
+			// Баннер пробного режима (спека 3): последующие строки
+			// сценария (From/To, «тег создан», *** Completed) описывают
+			// план, а не выполненные операции.
+			if dryrun {
+				logger.Infof("*** DRY-RUN: %s",
+					logger.Cyan(logger.Bold("пробный запуск — изменяющие операции не выполняются")))
+			}
 		},
 	}
 
@@ -69,6 +83,9 @@ func newRootCmd() *cobra.Command {
 
 	cmd.PersistentFlags().BoolVar(&verbose, "verbose", false,
 		"подробный вывод (debug-уровень логирования)")
+
+	cmd.PersistentFlags().BoolVar(&dryrun, "dryrun", false,
+		"пробный запуск: изменяющие HTTP-запросы (PUT/POST/DELETE) печатаются, но не выполняются; GET выполняются")
 
 	cmd.AddCommand(versionCmd)
 
@@ -107,14 +124,15 @@ var newGitLabClient = func() (release.GitLabAPI, error) {
 	if err != nil {
 		return nil, err
 	}
-	return gitlab.New(endpoint, token, gitlab.WithLogger(logger)), nil
+	return gitlab.New(endpoint, token,
+		gitlab.WithLogger(logger), gitlab.WithDryRun(dryrun)), nil
 }
 
 // newRegistryClient создаёт клиента реестра образов для команд docker
 // tag и release (спека 4.2–4.3); пакетная переменная — подмена фейком
 // в тестах.
 var newRegistryClient = func(api string) release.RegistryAPI {
-	return registry.New(api, registry.WithLogger(logger))
+	return registry.New(api, registry.WithLogger(logger), registry.WithDryRun(dryrun))
 }
 
 // Проверка реализации интерфейсов реальными клиентами (на этапе компиляции).

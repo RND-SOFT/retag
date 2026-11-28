@@ -28,7 +28,8 @@ var newRepoTagClient = func() (repoTagAPI, error) {
 	if err != nil {
 		return nil, err
 	}
-	return gitlab.New(endpoint, token, gitlab.WithLogger(logger)), nil
+	return gitlab.New(endpoint, token,
+		gitlab.WithLogger(logger), gitlab.WithDryRun(dryrun)), nil
 }
 
 // repoTagOptions — опции команды repo tag (спека 4.1).

@@ -32,6 +32,7 @@
 - манифест релиза — YAML с Go-шаблонами (`env`, `default`);
 - вся конфигурация — через переменные окружения (`RETAG_*`, `GITLAB_*`, `DOCKER_AUTH_CONFIG`), удобно для CI;
 - цветное структурированное логирование с отступами; `--verbose` — отладочный режим;
+- `--dryrun` — пробный запуск: изменяющие запросы (`PUT`/`POST`/`DELETE`) печатаются, но не выполняются (`GET` выполняются — план по реальным данным);
 - чистый Go без cgo и вызова внешних утилит (git, curl) — один статический бинарник.
 
 Подробное функциональное описание: [docs/FUNCTIONAL.md](docs/FUNCTIONAL.md).
@@ -72,6 +73,9 @@ retag repo tag aggredator/service v1.2.3 --ref=master --message="Release v1.2.3"
 
 # --- выпустить релиз набора сервисов из ./release.yml ---
 retag release --name=v2026.11 --project=aggrelease
+
+# --- посмотреть план релиза, ничего не меняя ---
+retag release --name=v2026.11 --project=aggrelease --dryrun
 ```
 
 ## Зеркала

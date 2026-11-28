@@ -489,3 +489,46 @@ func TestWithLogger(t *testing.T) {
 		t.Errorf("debug log must contain HTTP request line, got: %q", out)
 	}
 }
+
+// TestRetagDryRun: GET-манифест выполняется, PUT и POST (promotion) не
+// выполняются, а печатаются DRY-RUN-строкой; итоговый образ вычисляется
+// как в реальном запуске (спека 3, 6.1–6.2).
+func TestRetagDryRun(t *testing.T) {
+	var buf bytes.Buffer
+	calls := &callLog{}
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			t.Errorf("запрос %s %s не должен выполняться в dry-run", r.Method, r.URL.Path)
+		}
+		calls.add(r)
+		w.Write([]byte(validManifest))
+	}))
+	t.Cleanup(srv.Close)
+	host := strings.TrimPrefix(srv.URL, "https://")
+
+	c := New("harbor", WithDryRun(true), WithLogger(log.New(&buf, false)))
+	c.http = srv.Client()
+	c.auth = func(string) (string, bool, error) { return "", false, nil }
+
+	img := Image{Host: host, Repo: "aggredator/admin", Tag: "old"}
+	got, err := c.Retag(context.Background(), img, "new", "aggrelease")
+	if err != nil {
+		t.Fatalf("Retag в dry-run: %v", err)
+	}
+	want := Image{Host: host, Repo: "aggrelease/aggredator-admin", Tag: "new"}
+	if got != want {
+		t.Errorf("итоговый образ = %+v, want %+v", got, want)
+	}
+	if got := calls.snapshot(); !slices.Equal(got, []string{"GET /v2/aggredator/admin/manifests/old"}) {
+		t.Errorf("к реестру дошёл только GET, вызовы: %v", got)
+	}
+
+	for _, want := range []string{
+		"DRY-RUN: HTTP PUT https://" + host + "/v2/aggredator/admin/manifests/new",
+		"DRY-RUN: HTTP POST https://" + host + "/api/v2.0/projects/aggrelease/repositories/aggredator-admin/artifacts?from=aggredator%2Fadmin%3Anew",
+	} {
+		if !strings.Contains(buf.String(), want) {
+			t.Errorf("лог dry-run не содержит %q:\n%s", want, buf.String())
+		}
+	}
+}
