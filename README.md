@@ -1,6 +1,11 @@
 # Retag
 
-> CLI-утилита (Ruby) для управления тегами в Git (GitLab) и Docker (Registry V2 / Harbor) репозиториях.
+<p align="center">
+  <a href="README.en.md">English</a> |
+  <a href="README.md">Русский</a> 
+</p>
+
+> CLI-утилита (Go) для управления тегами в Git (GitLab) и Docker (Registry V2 / Harbor) репозиториях.
 
 **Retag** автоматизирует выпуск релизов: ретегирование и продвижение (promotion) docker-образов **без их скачивания**, создание тегов GitLab, а также сборные релизы набора сервисов по манифесту `release.yml`.
 
@@ -22,29 +27,31 @@
 
 - работа с образами через Docker Registry HTTP API V2 (GET/PUT манифеста — трафик в килобайтах, слои не перекачиваются);
 - продвижение образов между проектами через Harbor API v2.0 (copy artifact);
-- определение ревизии ветки через `git ls-remote` (в т.ч. разыменование аннотированных тегов `^{}`);
+- определение ревизии ветки через GitLab API (эквивалент `git ls-remote <ref>^{}`);
 - идемпотентность: повторный запуск релиза безопасен, существующие теги на ту же ревизию не пересоздаются;
-- манифест релиза — YAML с поддержкой ERB (в будущем изменится);
+- манифест релиза — YAML с Go-шаблонами (`env`, `default`);
 - вся конфигурация — через переменные окружения (`RETAG_*`, `GITLAB_*`, `DOCKER_AUTH_CONFIG`), удобно для CI;
-- цветное структурированное логирование с отступами; `--verbose` — отладочный режим.
+- цветное структурированное логирование с отступами; `--verbose` — отладочный режим;
+- чистый Go без cgo и вызова внешних утилит (git, curl) — один статический бинарник.
 
 Подробное функциональное описание: [docs/FUNCTIONAL.md](docs/FUNCTIONAL.md).
 
 ## Установка
 
-Ruby >= 2.5; в системе требуются `git` и `curl`.
+Через `go install` (нужен Go 1.27+):
 
 ```bash
-gem install retag
+go install github.com/RnD-Soft/retag/cmd/retag@latest
 ```
 
-или через Gemfile:
+Готовый бинарник — из GitHub-релиза
+([RnD-Soft/retag/releases](https://github.com/RnD-Soft/retag/releases)):
 
-```ruby
-gem 'retag'
+```bash
+curl -fsSL https://github.com/RnD-Soft/retag/releases/latest/download/retag-linux-amd64 -o retag
+chmod +x retag
+sudo mv retag /usr/local/bin/
 ```
-
-Docker-образ утилиты собирается из `Dockerfile` репозитория (Ruby Alpine, проверяется на 3.2 и 3.4).
 
 ## Быстрый старт
 
@@ -67,22 +74,8 @@ retag repo tag aggredator/service v1.2.3 --ref=master --message="Release v1.2.3"
 retag release --name=v2026.11 --project=aggrelease
 ```
 
-## Разработка
+## Зеркала
 
-Go 1.27+; задачи сборки, тестов и линтеров — через [Task](https://taskfile.dev) (описаны в `Taskfile.yml`, полный список — `task --list`):
-
-```bash
-task build       # отладочная сборка для dlv → bin/retag
-task test        # тесты
-task coverage    # тесты с покрытием: coverage.html, junit.xml
-task lint        # golangci-lint
-task dist        # кросс-сборка платформ + чексуммы → dist/
-```
-
-Версия — из файла `VERSION` (go:embed); метаданные сборки (git-коммит, время, версия Go) — через ldflags.
-
-Устаревшая Ruby-версия — в `ruby/` (`rake spec`, RSpec + WebMock + SimpleCov).
-
-## Лицензия
-
-MIT — см. [LICENSE](LICENSE).
+[![Github](https://lysander.rnds.pro/api/v1/badgen/github/@RND-SOFT/green?icon=git&label=Github)](https://github.com/RND-SOFT/retag)
+[![Gitflic](https://lysander.rnds.pro/api/v1/badgen/github/@RNDSOFT/blue?icon=git&label=Gitflic)](https://gitflic.ru/project/rndsoft/retag)
+[![Gitverse](https://lysander.rnds.pro/api/v1/badgen/github/@RNDSOFT/purple?icon=git&label=Gitverse)](https://gitverse.ru/rndsoft/retag)

@@ -21,16 +21,19 @@ This document provides guidelines for autonomous coding agents working on this r
 
 Общие (доступ через `glab`):
   - [guides/VERSIONING.md](https://br.rnds.pro/aggredator/infra/guides/-/raw/master/VERSIONING.md) - работа с версиями в Go-проектах
+  - [guides/golang/DESIGN.md](https://br.rnds.pro/aggredator/infra/guides/-/raw/master/golang/DESIGN.md) - ПРАВИЛА дизайна, внешнего вида и отображения. В том числе и логов. 
 
 
 ## Правила
 
 - для работы используется `OpenSpec`
+- избегай писать коментарии в коде
 
 ## Важные моменты
 
 - Для работы используется методология и инструменты `OpenSpec`
-- делай ветки и `git commit` в рамках задачи
+- Не делай ветки в рамках задачи если попросили работать в ветках
+- не делай `git commit` и `git add` без явного указания
 - При использовании команды `/review` обязательно читать все комментарии
 - когда делаешь правки в коментарии используй тот язык на котором написан коментарий
 - предпочитай Русский язык
