@@ -123,9 +123,11 @@ release:tag:
       links:
         - name: "retag linux/amd64"
           url: "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/retag/v${VERSION}/retag-linux-amd64"
+          direct_asset_path: "/retag-linux-amd64"
           link_type: other
         - name: "checksums (sha256)"
           url: "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/retag/v${VERSION}/checksums.txt"
+          direct_asset_path: "/checksums.txt"
           link_type: other
 
 # Публикация релиза на GitHub (https://github.com/RnD-Soft/retag): тег +
