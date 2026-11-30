@@ -53,7 +53,8 @@ func newRootCmd() *cobra.Command {
   retag release      — выпуск релиза набора сервисов по манифесту release.yml.
 
 Авторизация:
-  GITLAB_API_ENDPOINT       — базовый URL GitLab API (напр. https://br.rnds.pro/api/v4)
+  GITLAB_API_ENDPOINT       — базовый URL GitLab API (напр. https://br.rnds.pro/api/v4);
+                              если не задан — CI_API_V4_URL (GitLab CI)
   GITLAB_API_PRIVATE_TOKEN  — приватный токен GitLab
   DOCKER_AUTH_CONFIG        — docker-конфиг с auths (или ~/.docker/config.json)`,
 		// Cobra сам добавляет флаг --version (и -v) при непустом Version;
@@ -104,11 +105,16 @@ var versionCmd = &cobra.Command{
 }
 
 // gitlabEnv читает параметры GitLab API из переменных окружения (спека
-// 7.1); отсутствующая переменная — понятная ошибка с её именем.
+// 7.1); endpoint: GITLAB_API_ENDPOINT, при отсутствии — CI_API_V4_URL
+// (fallback как в ruby-gitlab); отсутствующая переменная — понятная
+// ошибка с её именем.
 func gitlabEnv() (endpoint, token string, err error) {
 	endpoint = os.Getenv("GITLAB_API_ENDPOINT")
 	if endpoint == "" {
-		return "", "", errors.New("GITLAB_API_ENDPOINT не задан")
+		endpoint = os.Getenv("CI_API_V4_URL")
+	}
+	if endpoint == "" {
+		return "", "", errors.New("GITLAB_API_ENDPOINT или CI_API_V4_URL не задан")
 	}
 	token = os.Getenv("GITLAB_API_PRIVATE_TOKEN")
 	if token == "" {

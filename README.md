@@ -58,6 +58,7 @@ sudo mv retag /usr/local/bin/
 
 ```bash
 # --- авторизация ---
+# если GITLAB_API_ENDPOINT не задан, используется CI_API_V4_URL (GitLab CI)
 export GITLAB_API_ENDPOINT=https://br.rnds.pro/api/v4
 export GITLAB_API_PRIVATE_TOKEN=<token>
 export DOCKER_AUTH_CONFIG='{"auths":{"harbor.rnds.pro":{"auth":"<base64 user:password>"}}}'

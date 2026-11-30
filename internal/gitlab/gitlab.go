@@ -48,8 +48,8 @@ func WithDryRun(enabled bool) Option {
 	return func(c *Client) { c.dryrun = enabled }
 }
 
-// New создаёт клиента. endpoint — GITLAB_API_ENDPOINT (напр.
-// https://br.rnds.pro/api/v4), нормализуется: без хвостового "/".
+// New создаёт клиента. endpoint — GITLAB_API_ENDPOINT либо CI_API_V4_URL
+// (напр. https://br.rnds.pro/api/v4), нормализуется: без хвостового "/".
 // token — GITLAB_API_PRIVATE_TOKEN. http.Client создаётся с таймаутом
 // 30 секунд (CI-утилита не должна зависать).
 func New(endpoint, token string, opts ...Option) *Client {

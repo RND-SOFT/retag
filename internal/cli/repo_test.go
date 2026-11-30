@@ -193,8 +193,8 @@ func TestRepoTagMissingGitLabEnv(t *testing.T) {
 	}{
 		{
 			name: "не задан endpoint",
-			env:  map[string]string{"GITLAB_API_ENDPOINT": "", "GITLAB_API_PRIVATE_TOKEN": ""},
-			want: "GITLAB_API_ENDPOINT не задан",
+			env:  map[string]string{"GITLAB_API_ENDPOINT": "", "CI_API_V4_URL": "", "GITLAB_API_PRIVATE_TOKEN": ""},
+			want: "GITLAB_API_ENDPOINT или CI_API_V4_URL не задан",
 		},
 		{
 			name: "не задан токен",

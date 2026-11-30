@@ -282,11 +282,12 @@ service-a, 1f86c981@master:
 
 ### 7.1. GitLab (теги)
 
-Доступ к GitLab API настраивается переменными окружения. Все операции идут через единый `GITLAB_API_ENDPOINT` — хост из адреса репозитория в манифесте не используется:
+Доступ к GitLab API настраивается переменными окружения. Все операции идут через единый `GITLAB_API_ENDPOINT` — хост из адреса репозитория в манифесте не используется. Если `GITLAB_API_ENDPOINT` не задан, используется `CI_API_V4_URL` (fallback как в ruby-gitlab):
 
 | Переменная                 | Назначение                                          |
 | -------------------------- | --------------------------------------------------- |
 | `GITLAB_API_ENDPOINT`      | базовый URL API, напр. `https://br.rnds.pro/api/v4` |
+| `CI_API_V4_URL`            | fallback URL API из окружения GitLab CI             |
 | `GITLAB_API_PRIVATE_TOKEN` | приватный токен пользователя/CI                     |
 
 ### 7.2. Docker Registry / Harbor (манифесты, promotion)
@@ -320,7 +321,7 @@ Docker-конфиг берётся из env `DOCKER_AUTH_CONFIG` (JSON, форм
 
 | Переменная                   | Команда             | По умолчанию            | Назначение                                       |
 | ---------------------------- | ------------------- | ----------------------- | ------------------------------------------------ |
-| `GITLAB_API_ENDPOINT`        | repo tag, release   | —                       | URL GitLab API                                   |
+| `GITLAB_API_ENDPOINT`        | repo tag, release   | `CI_API_V4_URL`         | URL GitLab API                                   |
 | `GITLAB_API_PRIVATE_TOKEN`   | repo tag, release   | —                       | токен GitLab                                     |
 | `DOCKER_AUTH_CONFIG`         | docker tag, release | `~/.docker/config.json` | docker-конфиг с `auths`                          |
 | `RETAG_REPO_TAG_REF`         | repo tag            | `master`                | refspec источника тега                           |

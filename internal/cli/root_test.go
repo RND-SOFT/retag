@@ -161,6 +161,46 @@ func TestVersionCommand(t *testing.T) {
 	}
 }
 
+// TestGitlabEnvEndpointFallback: при отсутствующем GITLAB_API_ENDPOINT
+// берётся CI_API_V4_URL (спека 7.1, fallback как в ruby-gitlab); явный
+// GITLAB_API_ENDPOINT имеет приоритет.
+func TestGitlabEnvEndpointFallback(t *testing.T) {
+	cases := []struct {
+		name       string
+		endpoint   string
+		ciEndpoint string
+		want       string
+	}{
+		{
+			name:       "fallback на CI_API_V4_URL",
+			endpoint:   "",
+			ciEndpoint: "https://ci.example/api/v4",
+			want:       "https://ci.example/api/v4",
+		},
+		{
+			name:       "GITLAB_API_ENDPOINT приоритетнее",
+			endpoint:   "https://gitlab.example/api/v4",
+			ciEndpoint: "https://ci.example/api/v4",
+			want:       "https://gitlab.example/api/v4",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("GITLAB_API_ENDPOINT", tc.endpoint)
+			t.Setenv("CI_API_V4_URL", tc.ciEndpoint)
+			t.Setenv("GITLAB_API_PRIVATE_TOKEN", "secret-token")
+
+			endpoint, _, err := gitlabEnv()
+			if err != nil {
+				t.Fatalf("gitlabEnv: %v", err)
+			}
+			if endpoint != tc.want {
+				t.Errorf("endpoint = %q, want %q", endpoint, tc.want)
+			}
+		})
+	}
+}
+
 // TestCompletionCommandRemoved: автогенерируемая cobra-команда completion
 // отключена — вызов завершается ошибкой «unknown command».
 func TestCompletionCommandRemoved(t *testing.T) {
