@@ -33,10 +33,11 @@ type Service struct {
 
 // Manifest — манифест релиза release.yml (спека 5).
 type Manifest struct {
-	Release       string // имя релиза — итоговый тег образов и git-тегов
-	DefaultBranch string // опц.: ветка по умолчанию для всех сервисов
-	DefaultSuffix string // опц.: суффикс тега исходных образов по умолчанию
-	Services      []Service
+	Release        string // имя релиза — итоговый тег образов и git-тегов
+	DefaultBranch  string // опц.: ветка по умолчанию для всех сервисов
+	FallbackBranch string // опц.: запасная ветка, если ветка сервиса не найдена
+	DefaultSuffix  string // опц.: суффикс тега исходных образов по умолчанию
+	Services       []Service
 }
 
 // Load читает манифест релиза (спека 5): файл → рендер шаблона → YAML →
@@ -99,6 +100,8 @@ func (m *Manifest) UnmarshalYAML(value *yaml.Node) error {
 			err = val.Decode(&m.Release)
 		case "default-branch":
 			err = val.Decode(&m.DefaultBranch)
+		case "fallback-branch":
+			err = val.Decode(&m.FallbackBranch)
 		case "default-suffix":
 			err = val.Decode(&m.DefaultSuffix)
 		case "services":

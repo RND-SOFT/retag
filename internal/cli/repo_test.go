@@ -77,8 +77,8 @@ func TestRepoTagCreate(t *testing.T) {
 	// Лог (спека 4.1): заголовок блока, строки From/To и результат.
 	for _, want := range []string{
 		">>> Repo aggredator/service",
-		"From [master]:  aggredator/service@master",
-		"To   [v1.2.3]:  aggredator/service@v1.2.3",
+		"From [\x1b[33mmaster\x1b[0m]:  aggredator/service@master",
+		"To   [\x1b[33mv1.2.3\x1b[0m]:  aggredator/service@v1.2.3",
 		"тег создан",
 	} {
 		if !strings.Contains(buf.String(), want) {
@@ -105,7 +105,10 @@ func TestRepoTagForceDeletesBeforeCreate(t *testing.T) {
 		t.Errorf("порядок вызовов = [%s, %s], want [delete, create]",
 			fake.calls[0].kind, fake.calls[1].kind)
 	}
-	for _, want := range []string{"Deleting tag v1.2.3...", "Deleted tag v1.2.3"} {
+	for _, want := range []string{
+		"Deleting tag \x1b[33mv1.2.3\x1b[0m...",
+		"Deleted tag \x1b[33mv1.2.3\x1b[0m",
+	} {
 		if !strings.Contains(buf.String(), want) {
 			t.Errorf("лог не содержит %q:\n%s", want, buf.String())
 		}

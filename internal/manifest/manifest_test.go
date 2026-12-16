@@ -195,6 +195,41 @@ func TestLoadTemplateEnv(t *testing.T) {
 	})
 }
 
+func TestLoadFallbackBranch(t *testing.T) {
+	t.Run("ключ задан", func(t *testing.T) {
+		path := writeFile(t, t.TempDir(), "release.yml", `release: v1
+fallback-branch: qa-latest
+default-branch: master
+
+services:
+  a:
+    repo: git@h:g/a.git
+    images: [r/i]
+`)
+		m, err := Load(path)
+		if err != nil {
+			t.Fatalf("Load(%q): %v", path, err)
+		}
+		if m.FallbackBranch != "qa-latest" {
+			t.Errorf("FallbackBranch = %q, want %q", m.FallbackBranch, "qa-latest")
+		}
+		if m.DefaultBranch != "master" {
+			t.Errorf("DefaultBranch = %q, want %q", m.DefaultBranch, "master")
+		}
+	})
+
+	t.Run("ключ отсутствует", func(t *testing.T) {
+		path := writeFile(t, t.TempDir(), "release.yml", validYAML)
+		m, err := Load(path)
+		if err != nil {
+			t.Fatalf("Load(%q): %v", path, err)
+		}
+		if m.FallbackBranch != "" {
+			t.Errorf("FallbackBranch = %q, want пустое (ключ не задан)", m.FallbackBranch)
+		}
+	})
+}
+
 func TestLoadValidation(t *testing.T) {
 	cases := []struct {
 		name string

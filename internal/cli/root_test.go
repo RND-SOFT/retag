@@ -242,7 +242,7 @@ func TestDryRunWiring(t *testing.T) {
 	}
 
 	for _, want := range []string{
-		"*** DRY-RUN: пробный запуск",
+		"*** DRY-RUN: \x1b[36m\x1b[1mпробный запуск",
 		"DRY-RUN: HTTP POST " + srv.URL + "/projects/g%2Fp/repository/tags",
 	} {
 		if !strings.Contains(buf.String(), want) {

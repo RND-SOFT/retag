@@ -85,8 +85,8 @@ func TestDockerTagRetag(t *testing.T) {
 	// Лог (спека 4.2): значения From и To выровнены по одной колонке.
 	for _, want := range []string{
 		">>> Image harbor.rnds.pro/aggredator/admin",
-		"From [1f86c981-qa]:  harbor.rnds.pro/aggredator/admin:1f86c981-qa",
-		"To   [v1.2.3]:       harbor.rnds.pro/aggredator/admin:v1.2.3",
+		"From \x1b[33m[1f86c981-qa]: \x1b[0m harbor.rnds.pro/aggredator/admin:1f86c981-qa",
+		"To   \x1b[33m[v1.2.3]:      \x1b[0m harbor.rnds.pro/aggredator/admin:v1.2.3",
 	} {
 		if !strings.Contains(buf.String(), want) {
 			t.Errorf("лог не содержит %q:\n%s", want, buf.String())

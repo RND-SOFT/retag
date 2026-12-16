@@ -10,6 +10,7 @@ package release
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -126,6 +127,19 @@ func (r *runner) service(ctx context.Context, svc manifest.Service) error {
 	}
 
 	revision, err := r.gl.Revision(ctx, project, branch)
+	if err != nil {
+		// Fallback-ветка (спека 6.3): ветка сервиса (явная или
+		// default-branch) не найдена при существующем проекте — релиз
+		// продолжается с fallback-ветки; не найден проект или fallback
+		// не задан — ошибка как раньше.
+		var rnf *gitlab.RevisionNotFoundError
+		if r.m.FallbackBranch != "" && errors.As(err, &rnf) && !rnf.ProjectMissing {
+			r.lg.Warnf("There is no '%s' revision at %s, falling back to '%s'",
+				branch, project, r.m.FallbackBranch)
+			branch = r.m.FallbackBranch
+			revision, err = r.gl.Revision(ctx, project, branch)
+		}
+	}
 	if err != nil {
 		return fmt.Errorf("service %s: %w", svc.Name, err)
 	}

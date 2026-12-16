@@ -2,8 +2,6 @@ package log
 
 import (
 	"bytes"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -26,7 +24,7 @@ func TestDebugfVisibility(t *testing.T) {
 	buf.Reset()
 	l = New(&buf, true)
 	l.Debugf("debug %d", 42)
-	if got := buf.String(); got != "debug 42\n" {
+	if got := buf.String(); got != "\x1b[90mdebug 42\x1b[0m\n" {
 		t.Fatalf("Debugf должен печататься при debug=true, получено %q", got)
 	}
 }
@@ -68,19 +66,35 @@ func TestIndentNotBelowZero(t *testing.T) {
 
 	want := "flat\nstill flat\n"
 	if got := buf.String(); got != want {
-		t.Fatalf("отступ не должен уходить ниже нуля:\nполучено: %q\nожидалось: %q", got, want)
+		t.Fatalf("отступ не должен уходить ниже нуля:\nполучено %q\nожидалось %q", got, want)
 	}
 }
 
-// TestErrorfPrefix проверяет префикс "ERROR: " и отступ.
+// TestErrorfPrefix проверяет префикс "ERROR: " (вся строка —
+// ярко-красный) и отступ.
 func TestErrorfPrefix(t *testing.T) {
 	var buf bytes.Buffer
 	l := New(&buf, false)
 	l.Shift(2)
 	l.Errorf("boom %s", "now")
-	want := "  ERROR: boom now\n"
+	want := "  \x1b[1;91mERROR: boom now\x1b[0m\n"
 	if got := buf.String(); got != want {
 		t.Fatalf("Errorf: получено %q, ожидалось %q", got, want)
+	}
+}
+
+// TestWarnfPrefix проверяет префикс "WARNING: " (вся строка —
+// ярко-жёлтый, включая префикс) и отступ.
+func TestWarnfPrefix(t *testing.T) {
+	var buf bytes.Buffer
+	l := New(&buf, false)
+	l.Warnf("top level")
+	l.Shift(2)
+	l.Warnf("nested %s", "warn")
+	want := "\x1b[1;93mWARNING: top level\x1b[0m\n" +
+		"  \x1b[1;93mWARNING: nested warn\x1b[0m\n"
+	if got := buf.String(); got != want {
+		t.Fatalf("Warnf: получено %q, ожидалось %q", got, want)
 	}
 }
 
@@ -92,35 +106,21 @@ func TestEmptyMessagesNotPrinted(t *testing.T) {
 	l.Infof("")
 	l.Debugf("")
 	l.Errorf("")
+	l.Warnf("")
 	l.Infof("%s", "")
 	if buf.Len() != 0 {
 		t.Fatalf("пустые сообщения не должны печататься, получено %q", buf.String())
 	}
 }
 
-// TestColorsDisabledForNonTTY: для bytes.Buffer цвета выключены —
-// методы возвращают строку без ESC-последовательностей.
-func TestColorsDisabledForNonTTY(t *testing.T) {
+// TestColorsAlwaysOn проверяет, что цвета включаются безусловно:
+// writer не является терминалом (bytes.Buffer) и заданный NO_COLOR
+// цвета не отключают.
+func TestColorsAlwaysOn(t *testing.T) {
+	t.Setenv("NO_COLOR", "1")
+
 	var buf bytes.Buffer
 	l := New(&buf, false)
-
-	for _, s := range []string{
-		l.Yellow("tag"), l.Green("ok"), l.Cyan("status"),
-		l.Gray("debug"), l.Bold("head"),
-	} {
-		if strings.ContainsRune(s, 0x1b) {
-			t.Fatalf("ANSI-коды не ожидались при выключенных цветах, получено %q", s)
-		}
-	}
-	if got := l.Yellow("tag"); got != "tag" {
-		t.Fatalf("Yellow должен быть тождественным при выключенных цветах, получено %q", got)
-	}
-}
-
-// TestColorsEnabled проверяет ANSI-обёртки через NewWithColors.
-func TestColorsEnabled(t *testing.T) {
-	var buf bytes.Buffer
-	l := NewWithColors(&buf, false, true)
 
 	cases := []struct {
 		got  string
@@ -140,54 +140,11 @@ func TestColorsEnabled(t *testing.T) {
 	}
 
 	// Цветной фрагмент внутри сообщения — ожидаемое применение в CLI
-	// (фрагент передаётся аргументом, а не строкой формата).
+	// (фрагмент передаётся аргументом, а не строкой формата).
+	buf.Reset()
 	l.Infof("%s", l.Yellow("tagged"))
 	if got := buf.String(); got != "\x1b[33mtagged\x1b[0m\n" {
 		t.Fatalf("цветной фрагмент в сообщении: получено %q", got)
-	}
-}
-
-// TestNewColorsTTYAndNoColor проверяет включение цветов в New:
-// /dev/null — символьное устройство (TTY-эвристика), NO_COLOR
-// отключает цвета при любом непустом значении.
-func TestNewColorsTTYAndNoColor(t *testing.T) {
-	f, err := os.Open(os.DevNull)
-	if err != nil {
-		t.Skipf("не удалось открыть %s: %v", os.DevNull, err)
-	}
-	defer f.Close()
-
-	if !isTTY(f) {
-		t.Fatalf("%s должен определяться как TTY", os.DevNull)
-	}
-
-	// TTY + NO_COLOR отсутствует или пуст → цвета включены
-	// (стандарт no-color.org: отключает только непустое значение).
-	t.Setenv("NO_COLOR", "")
-	if l := New(f, false); !l.colors {
-		t.Fatal("цвета должны быть включены для TTY без NO_COLOR")
-	}
-
-	// NO_COLOR задан непустым значением → цвета выключены.
-	t.Setenv("NO_COLOR", "1")
-	if l := New(f, false); l.colors {
-		t.Fatal("цвета должны быть выключены при заданном NO_COLOR")
-	}
-}
-
-// TestIsTTY проверяет TTY-эвристику: не-файл и обычный файл — не TTY.
-func TestIsTTY(t *testing.T) {
-	if isTTY(&bytes.Buffer{}) {
-		t.Fatal("bytes.Buffer не является TTY")
-	}
-
-	f, err := os.Create(filepath.Join(t.TempDir(), "not-tty"))
-	if err != nil {
-		t.Fatalf("не удалось создать временный файл: %v", err)
-	}
-	defer f.Close()
-	if isTTY(f) {
-		t.Fatal("обычный файл не является TTY")
 	}
 }
 
@@ -195,7 +152,7 @@ func TestIsTTY(t *testing.T) {
 // (спека 9: отладочный вывод — серый).
 func TestDebugfGrayColor(t *testing.T) {
 	var buf bytes.Buffer
-	lg := NewWithColors(&buf, true, true)
+	lg := New(&buf, true)
 
 	lg.Debugf("HTTP GET %s → 200", "https://host/api")
 

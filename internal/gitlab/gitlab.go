@@ -73,7 +73,10 @@ type Tag struct {
 // Revision возвращает короткий SHA (8 символов) коммита, на который указывает ref
 // (ветка, тег — в т.ч. аннотированный — или SHA). Эквивалент git ls-remote <branch>^{}:
 // разыменование аннотированных тегов выполняет сам GitLab.
-// Нет проекта или нет ref — ошибка: fmt.Errorf("There is no '%s' revision at %s", ref, project).
+// Нет проекта или нет ref — ошибка *RevisionNotFoundError с текстом
+// There is no '<ref>' revision at <project>; ProjectMissing различает случаи
+// (нет проекта / нет ref) — сценарий release делает fallback только при
+// не найденном ref (спека 6.3).
 func (c *Client) Revision(ctx context.Context, project, ref string) (string, error) {
 	q := url.Values{}
 	q.Set("ref_name", ref)
@@ -84,9 +87,14 @@ func (c *Client) Revision(ctx context.Context, project, ref string) (string, err
 	if err != nil {
 		return "", err
 	}
-	// 404: нет проекта (404 Project Not Found) или нет ref (404 Ref Not Found).
+	// 404: нет проекта (404 Project Not Found) или нет ref (404 Ref Not Found) —
+	// случаи различаются по телу ответа.
 	if status == http.StatusNotFound {
-		return "", noRevision(ref, project)
+		return "", &RevisionNotFoundError{
+			Ref:            ref,
+			Project:        project,
+			ProjectMissing: strings.Contains(string(body), "404 Project Not Found"),
+		}
 	}
 	if !isOK(status) {
 		return "", apierr.New(http.MethodGet, u, status, string(body))
@@ -99,7 +107,7 @@ func (c *Client) Revision(ctx context.Context, project, ref string) (string, err
 		return "", fmt.Errorf("decode GitLab commits: %w", err)
 	}
 	if len(commits) == 0 || commits[0].ID == "" {
-		return "", noRevision(ref, project)
+		return "", &RevisionNotFoundError{Ref: ref, Project: project}
 	}
 	return shortSHA(commits[0].ID), nil
 }
@@ -227,9 +235,18 @@ func (c *Client) dryRun(method, u string) {
 	c.logger.Infof("%s", c.logger.Gray("DRY-RUN: HTTP "+method+" "+u))
 }
 
-// noRevision — ошибка «ревизия не найдена» (спека 10).
-func noRevision(ref, project string) error {
-	return fmt.Errorf("There is no '%s' revision at %s", ref, project)
+// RevisionNotFoundError — ошибка «ревизия не найдена» (спека 10): не найден
+// проект GitLab (ProjectMissing) либо не найден ref при существующем проекте.
+// Выделена типом, чтобы сценарий release мог отличить случаи: fallback-ветка
+// применяется только при не найденном ref (спека 6.3). Текст ошибки — прежний.
+type RevisionNotFoundError struct {
+	Ref            string // запрошенный ref: ветка, тег или SHA
+	Project        string // имя проекта GitLab
+	ProjectMissing bool   // true — не найден сам проект; false — не найден ref
+}
+
+func (e *RevisionNotFoundError) Error() string {
+	return fmt.Sprintf("There is no '%s' revision at %s", e.Ref, e.Project)
 }
 
 // shortSHA обрезает полный SHA до короткой ревизии (8 символов, спека 6.3).

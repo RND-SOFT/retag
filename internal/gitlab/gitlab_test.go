@@ -148,6 +148,14 @@ func TestRevisionEmptyArray(t *testing.T) {
 	if err.Error() != want {
 		t.Errorf("Revision() error = %q, want %q", err.Error(), want)
 	}
+	// Пустой список коммитов при существующем проекте — не «проект не найден».
+	var rnf *RevisionNotFoundError
+	if !errors.As(err, &rnf) {
+		t.Fatalf("Revision() error = %T, want *RevisionNotFoundError", err)
+	}
+	if rnf.ProjectMissing {
+		t.Errorf("ProjectMissing = true, want false (пустой список коммитов)")
+	}
 }
 
 func TestRevisionNotFound(t *testing.T) {
@@ -163,6 +171,40 @@ func TestRevisionNotFound(t *testing.T) {
 	want := `There is no 'master' revision at aggredator/missing`
 	if err.Error() != want {
 		t.Errorf("Revision() error = %q, want %q", err.Error(), want)
+	}
+	// Тело «404 Project Not Found» — не найден сам проект.
+	var rnf *RevisionNotFoundError
+	if !errors.As(err, &rnf) {
+		t.Fatalf("Revision() error = %T, want *RevisionNotFoundError", err)
+	}
+	if !rnf.ProjectMissing {
+		t.Errorf("ProjectMissing = false, want true (404 Project Not Found)")
+	}
+}
+
+// TestRevisionRefNotFound: 404 с телом «404 Ref Not Found» — проект
+// существует, не найден запрошенный ref (fallback-ветка применяется
+// только в этом случае, спека 6.3).
+func TestRevisionRefNotFound(t *testing.T) {
+	client := newServer(t, &reqCapture{}, func(w http.ResponseWriter) {
+		w.WriteHeader(http.StatusNotFound)
+		fmt.Fprint(w, `{"message":"404 Ref Not Found"}`)
+	})
+
+	_, err := client.Revision(context.Background(), "aggredator/admin", "missing")
+	if err == nil {
+		t.Fatal("Revision() must fail on 404")
+	}
+	want := `There is no 'missing' revision at aggredator/admin`
+	if err.Error() != want {
+		t.Errorf("Revision() error = %q, want %q", err.Error(), want)
+	}
+	var rnf *RevisionNotFoundError
+	if !errors.As(err, &rnf) {
+		t.Fatalf("Revision() error = %T, want *RevisionNotFoundError", err)
+	}
+	if rnf.ProjectMissing {
+		t.Errorf("ProjectMissing = true, want false (404 Ref Not Found)")
 	}
 }
 
