@@ -74,7 +74,7 @@ func TestGetManifest(t *testing.T) {
 		gotPath = r.URL.Path
 		gotAccept = r.Header.Get("Accept")
 		gotAuth = r.Header.Get("Authorization")
-		w.Write([]byte(validManifest))
+		_, _ = w.Write([]byte(validManifest))
 	}))
 	c.auth = func(string) (string, bool, error) { return "dXNlcjpwYXNzd29yZA==", true, nil }
 
@@ -100,7 +100,7 @@ func TestGetManifestAnonymous(t *testing.T) {
 	var gotAuth string
 	c, img := newTestClient(t, "harbor", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotAuth = r.Header.Get("Authorization")
-		w.Write([]byte(validManifest))
+		_, _ = w.Write([]byte(validManifest))
 	}))
 
 	if _, err := c.GetManifest(context.Background(), img); err != nil {
@@ -133,7 +133,7 @@ func TestGetManifestInvalid(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			c, img := newTestClient(t, "harbor", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				w.Write([]byte(tc.body))
+				_, _ = w.Write([]byte(tc.body))
 			}))
 
 			_, err := c.GetManifest(context.Background(), img)
@@ -154,7 +154,7 @@ func TestGetManifestHTTPError(t *testing.T) {
 	const body = `{"errors":[{"code":"NAME_UNKNOWN","message":"repository name not known to registry"}]}`
 	c, img := newTestClient(t, "harbor", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNotFound)
-		w.Write([]byte(body))
+		_, _ = w.Write([]byte(body))
 	}))
 
 	_, err := c.GetManifest(context.Background(), img)
@@ -214,7 +214,7 @@ func TestPutManifestHTTPError(t *testing.T) {
 	const body = `{"errors":[{"code":"MANIFEST_INVALID","message":"manifest invalid"}]}`
 	c, img := newTestClient(t, "harbor", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusBadRequest)
-		w.Write([]byte(body))
+		_, _ = w.Write([]byte(body))
 	}))
 
 	img.Tag = "v1.2.3"
@@ -266,7 +266,7 @@ func TestPromoteUnimplemented(t *testing.T) {
 	}))
 
 	_, err := c.Promote(context.Background(), img, "newproj")
-	want := `Unable to promote image aggredator/admin -> newproj/aggredator-admin with "docker" api: Unimplemented`
+	want := `unable to promote image aggredator/admin -> newproj/aggredator-admin with "docker" api: Unimplemented`
 	if err == nil {
 		t.Fatal("Promote: want error, got nil")
 	}
@@ -285,7 +285,7 @@ func TestRetagFull(t *testing.T) {
 		log.add(r)
 		switch r.Method + " " + r.URL.Path {
 		case "GET /v2/aggredator/admin/manifests/old":
-			w.Write([]byte(validManifest))
+			_, _ = w.Write([]byte(validManifest))
 		case "PUT /v2/aggredator/admin/manifests/v1.2.3":
 			b, err := io.ReadAll(r.Body)
 			if err != nil {
@@ -331,7 +331,7 @@ func TestRetagSameTagSkipsPut(t *testing.T) {
 	c, img := newTestClient(t, "harbor", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		log.add(r)
 		if r.Method == http.MethodGet {
-			w.Write([]byte(validManifest))
+			_, _ = w.Write([]byte(validManifest))
 			return
 		}
 		t.Errorf("неожидаемый запрос: %s %s", r.Method, r.URL.Path)
@@ -357,7 +357,7 @@ func TestRetagSameTagPromotes(t *testing.T) {
 		log.add(r)
 		switch r.Method {
 		case http.MethodGet:
-			w.Write([]byte(validManifest))
+			_, _ = w.Write([]byte(validManifest))
 		case http.MethodPost:
 			promoteQuery = r.URL.Query().Get("from")
 			w.WriteHeader(http.StatusCreated)
@@ -394,7 +394,7 @@ func TestRetagSameProjectSkipsPromote(t *testing.T) {
 		log.add(r)
 		switch r.Method {
 		case http.MethodGet:
-			w.Write([]byte(validManifest))
+			_, _ = w.Write([]byte(validManifest))
 		case http.MethodPut:
 			w.WriteHeader(http.StatusCreated)
 		default:
@@ -429,7 +429,7 @@ func TestRetagUnimplemented(t *testing.T) {
 	}))
 
 	_, err := c.Retag(context.Background(), img, "v1.2.3", "aggrelease")
-	want := `Unable to promote image aggredator/admin -> aggrelease/aggredator-admin with "docker" api: Unimplemented`
+	want := `unable to promote image aggredator/admin -> aggrelease/aggredator-admin with "docker" api: Unimplemented`
 	if err == nil {
 		t.Fatal("Retag: want error, got nil")
 	}
@@ -446,7 +446,7 @@ func TestRetagGetFails(t *testing.T) {
 	c, img := newTestClient(t, "harbor", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		log.add(r)
 		w.WriteHeader(http.StatusNotFound)
-		w.Write([]byte(`{"errors":[{"code":"NAME_UNKNOWN"}]}`))
+		_, _ = w.Write([]byte(`{"errors":[{"code":"NAME_UNKNOWN"}]}`))
 	}))
 
 	_, err := c.Retag(context.Background(), img, "v1.2.3", "aggrelease")
@@ -501,7 +501,7 @@ func TestRetagDryRun(t *testing.T) {
 			t.Errorf("запрос %s %s не должен выполняться в dry-run", r.Method, r.URL.Path)
 		}
 		calls.add(r)
-		w.Write([]byte(validManifest))
+		_, _ = w.Write([]byte(validManifest))
 	}))
 	t.Cleanup(srv.Close)
 	host := strings.TrimPrefix(srv.URL, "https://")

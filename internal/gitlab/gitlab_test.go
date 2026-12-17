@@ -94,7 +94,7 @@ func TestRevision(t *testing.T) {
 	rec := &reqCapture{}
 	client := newServer(t, rec, func(w http.ResponseWriter) {
 		w.Header().Set("Content-Type", "application/json")
-		fmt.Fprintf(w, `[{"id":%q,"short_id":"1f86c981"}]`, fullSHA)
+		_, _ = fmt.Fprintf(w, `[{"id":%q,"short_id":"1f86c981"}]`, fullSHA)
 	})
 
 	rev, err := client.Revision(context.Background(), "aggredator/admin", "release/1.2")
@@ -123,7 +123,7 @@ func TestRevision(t *testing.T) {
 func TestRevisionNumericProject(t *testing.T) {
 	rec := &reqCapture{}
 	client := newServer(t, rec, func(w http.ResponseWriter) {
-		fmt.Fprintf(w, `[{"id":%q}]`, fullSHA)
+		_, _ = fmt.Fprintf(w, `[{"id":%q}]`, fullSHA)
 	})
 
 	if _, err := client.Revision(context.Background(), "12345", "master"); err != nil {
@@ -137,7 +137,7 @@ func TestRevisionNumericProject(t *testing.T) {
 
 func TestRevisionEmptyArray(t *testing.T) {
 	client := newServer(t, &reqCapture{}, func(w http.ResponseWriter) {
-		fmt.Fprint(w, `[]`)
+		_, _ = fmt.Fprint(w, `[]`)
 	})
 
 	_, err := client.Revision(context.Background(), "aggredator/admin", "missing")
@@ -161,7 +161,7 @@ func TestRevisionEmptyArray(t *testing.T) {
 func TestRevisionNotFound(t *testing.T) {
 	client := newServer(t, &reqCapture{}, func(w http.ResponseWriter) {
 		w.WriteHeader(http.StatusNotFound)
-		fmt.Fprint(w, `{"message":"404 Project Not Found"}`)
+		_, _ = fmt.Fprint(w, `{"message":"404 Project Not Found"}`)
 	})
 
 	_, err := client.Revision(context.Background(), "aggredator/missing", "master")
@@ -188,7 +188,7 @@ func TestRevisionNotFound(t *testing.T) {
 func TestRevisionRefNotFound(t *testing.T) {
 	client := newServer(t, &reqCapture{}, func(w http.ResponseWriter) {
 		w.WriteHeader(http.StatusNotFound)
-		fmt.Fprint(w, `{"message":"404 Ref Not Found"}`)
+		_, _ = fmt.Fprint(w, `{"message":"404 Ref Not Found"}`)
 	})
 
 	_, err := client.Revision(context.Background(), "aggredator/admin", "missing")
@@ -211,7 +211,7 @@ func TestRevisionRefNotFound(t *testing.T) {
 func TestRevisionHTTPError(t *testing.T) {
 	client := newServer(t, &reqCapture{}, func(w http.ResponseWriter) {
 		w.WriteHeader(http.StatusInternalServerError)
-		fmt.Fprint(w, `{"message":"500 Internal Server Error"}`)
+		_, _ = fmt.Fprint(w, `{"message":"500 Internal Server Error"}`)
 	})
 
 	_, err := client.Revision(context.Background(), "aggredator/admin", "master")
@@ -231,7 +231,7 @@ func TestGetTag(t *testing.T) {
 	rec := &reqCapture{}
 	client := newServer(t, rec, func(w http.ResponseWriter) {
 		w.Header().Set("Content-Type", "application/json")
-		fmt.Fprintf(w, `{"name":"v1.2.3","commit":{"id":%q}}`, fullSHA)
+		_, _ = fmt.Fprintf(w, `{"name":"v1.2.3","commit":{"id":%q}}`, fullSHA)
 	})
 
 	tag, err := client.GetTag(context.Background(), "aggredator/admin", "v1.2.3")
@@ -260,7 +260,7 @@ func TestGetTag(t *testing.T) {
 func TestGetTagNotFound(t *testing.T) {
 	client := newServer(t, &reqCapture{}, func(w http.ResponseWriter) {
 		w.WriteHeader(http.StatusNotFound)
-		fmt.Fprint(w, `{"message":"404 Tag Not Found"}`)
+		_, _ = fmt.Fprint(w, `{"message":"404 Tag Not Found"}`)
 	})
 
 	tag, err := client.GetTag(context.Background(), "aggredator/admin", "missing")
@@ -276,7 +276,7 @@ func TestCreateTag(t *testing.T) {
 	rec := &reqCapture{}
 	client := newServer(t, rec, func(w http.ResponseWriter) {
 		w.WriteHeader(http.StatusCreated)
-		fmt.Fprint(w, `{"name":"v1.2.3"}`)
+		_, _ = fmt.Fprint(w, `{"name":"v1.2.3"}`)
 	})
 
 	const message = "Release v2026.11 at 2026-11-26T12:00:00+03:00"
@@ -317,7 +317,7 @@ func TestCreateTagWithoutMessage(t *testing.T) {
 	rec := &reqCapture{}
 	client := newServer(t, rec, func(w http.ResponseWriter) {
 		w.WriteHeader(http.StatusCreated)
-		fmt.Fprint(w, `{"name":"v1.0.0"}`)
+		_, _ = fmt.Fprint(w, `{"name":"v1.0.0"}`)
 	})
 
 	if err := client.CreateTag(context.Background(), "aggredator/admin", "v1.0.0", "master", ""); err != nil {
@@ -336,7 +336,7 @@ func TestCreateTagWithoutMessage(t *testing.T) {
 func TestCreateTagError(t *testing.T) {
 	client := newServer(t, &reqCapture{}, func(w http.ResponseWriter) {
 		w.WriteHeader(http.StatusBadRequest)
-		fmt.Fprint(w, `{"message":"Tag already exists"}`)
+		_, _ = fmt.Fprint(w, `{"message":"Tag already exists"}`)
 	})
 
 	err := client.CreateTag(context.Background(), "aggredator/admin", "v1.2.3", "master", "")
@@ -383,7 +383,7 @@ func TestDeleteTag(t *testing.T) {
 func TestDeleteTagNotFound(t *testing.T) {
 	client := newServer(t, &reqCapture{}, func(w http.ResponseWriter) {
 		w.WriteHeader(http.StatusNotFound)
-		fmt.Fprint(w, `{"message":"404 Tag Not Found"}`)
+		_, _ = fmt.Fprint(w, `{"message":"404 Tag Not Found"}`)
 	})
 
 	// Отсутствующий тег — не ошибка (спека 4.1, --force).
@@ -395,7 +395,7 @@ func TestDeleteTagNotFound(t *testing.T) {
 func TestDeleteTagError(t *testing.T) {
 	client := newServer(t, &reqCapture{}, func(w http.ResponseWriter) {
 		w.WriteHeader(http.StatusInternalServerError)
-		fmt.Fprint(w, "boom")
+		_, _ = fmt.Fprint(w, "boom")
 	})
 
 	err := client.DeleteTag(context.Background(), "aggredator/admin", "v1.2.3")
@@ -420,7 +420,7 @@ func TestDeleteTagError(t *testing.T) {
 func TestContextCanceled(t *testing.T) {
 	rec := &reqCapture{}
 	client := newServer(t, rec, func(w http.ResponseWriter) {
-		fmt.Fprintf(w, `[{"id":%q}]`, fullSHA)
+		_, _ = fmt.Fprintf(w, `[{"id":%q}]`, fullSHA)
 	})
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -472,7 +472,7 @@ func TestDryRun(t *testing.T) {
 			t.Errorf("запрос %s %s не должен выполняться в dry-run", r.Method, r.URL.Path)
 		}
 		rec.record(r)
-		fmt.Fprintf(w, `[{"id":%q,"short_id":"1f86c981"}]`, fullSHA)
+		_, _ = fmt.Fprintf(w, `[{"id":%q,"short_id":"1f86c981"}]`, fullSHA)
 	}))
 	t.Cleanup(srv.Close)
 

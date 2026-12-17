@@ -213,7 +213,7 @@ func (c *Client) do(ctx context.Context, method, u string, body io.Reader, conte
 	if err != nil {
 		return 0, nil, err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	data, err := io.ReadAll(resp.Body)
 	if err != nil {

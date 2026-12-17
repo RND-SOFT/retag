@@ -98,9 +98,12 @@ var versionCmd = &cobra.Command{
 	Aliases: []string{"v"},
 	Short:   "Показать версию и метаданные сборки",
 	RunE: func(cmd *cobra.Command, args []string) error {
-		fmt.Fprintln(cmd.OutOrStdout(), version.Line("retag"))
-		fmt.Fprintf(cmd.OutOrStdout(), "  go version: %s\n", version.GetGoVersion())
-		return nil
+		_, err := fmt.Fprintln(cmd.OutOrStdout(), version.Line("retag"))
+		if err != nil {
+			return err
+		}
+		_, err = fmt.Fprintf(cmd.OutOrStdout(), "  go version: %s\n", version.GetGoVersion())
+		return err
 	},
 }
 

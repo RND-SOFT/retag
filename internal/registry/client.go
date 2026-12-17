@@ -189,7 +189,7 @@ func (c *Client) do(req *http.Request) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
@@ -272,6 +272,6 @@ func projectOf(repo string) string {
 
 // promoteUnimplemented — ошибка гейта promotion при api != "harbor" (спека 6.2).
 func promoteUnimplemented(repo, newProject, flat, api string) error {
-	return fmt.Errorf("Unable to promote image %s -> %s with %q api: Unimplemented",
+	return fmt.Errorf("unable to promote image %s -> %s with %q api: Unimplemented",
 		repo, newProject+"/"+flat, api)
 }

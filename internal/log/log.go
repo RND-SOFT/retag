@@ -113,7 +113,7 @@ func (l *Logger) writeColored(code, prefix, format string, a ...any) {
 	if code != "" {
 		line = code + line + ansiReset
 	}
-	fmt.Fprintln(l.w, l.padding()+line)
+	_, _ = fmt.Fprintln(l.w, l.padding()+line)
 }
 
 // padding возвращает строку текущего отступа.

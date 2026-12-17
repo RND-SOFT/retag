@@ -204,7 +204,7 @@ release: {{ env "CI_COMMIT_REF_NAME" | default "manual" }}
 
 ### 6.2. Продвижение (promotion)
 
-Реализовано только для `api == harbor` (иначе — исключение `Unable to promote ... Unimplemented`).
+Реализовано только для `api == harbor` (иначе — исключение `unable to promote ... Unimplemented`).
 
 Алгоритм (Harbor copy artifact API):
 
@@ -363,7 +363,7 @@ Docker-конфиг берётся из env `DOCKER_AUTH_CONFIG` (JSON, форм
 | Не-2xx ответ API (реестр, GitLab)                              | исключение с телом ответа (тело — сообщение об ошибке)                 |
 | Манифест не похож на образ (нет `layers`/`config`/`manifests`) | исключение с содержимым ответа                                          |
 | Ветка/тег репозитория не найдены (GitLab API)                  | `There is no '<branch>' revision at <project>`                             |
-| Promotion при `api != harbor`                                  | `Unable to promote image <repo> -> <newrepo> ... Unimplemented`         |
+| Promotion при `api != harbor`                                  | `unable to promote image <repo> -> <newrepo> ... Unimplemented`         |
 | Существующий git-тег указывает на другую ревизию               | ошибку возвращает GitLab API при создании тега                          |
 | Любое исключение в CLI                                         | ненулевой код выхода процесса (пригодно для CI)                         |
 

@@ -182,7 +182,7 @@ func TestLoadTemplateEnv(t *testing.T) {
 	})
 
 	t.Run("переменная не задана — значение по умолчанию", func(t *testing.T) {
-		os.Unsetenv("RETAG_MANIFEST_TEST_VAR")
+		_ = os.Unsetenv("RETAG_MANIFEST_TEST_VAR")
 		path := writeFile(t, t.TempDir(), "release.yml", templateYAML)
 
 		m, err := Load(path)
