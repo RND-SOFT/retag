@@ -805,6 +805,145 @@ services:
 	}
 }
 
+func TestRunBranchOverride(t *testing.T) {
+	config := writeConfig(t, `release: v1
+default-branch: ["qa-latest", "stable-latest"]
+
+services:
+  alpha:
+    repo: git@host:aggredator/alpha.git
+    images:
+      - harbor.rnds.pro/aggredator/alpha
+  beta:
+    repo: git@host:aggredator/beta.git
+    branch: release
+    images:
+      - harbor.rnds.pro/aggredator/beta
+`)
+	gl := &fakeGitLab{revisions: map[string]string{
+		"aggredator/alpha": "aaaa1111",
+		"aggredator/beta":  "bbbb2222",
+	}}
+	reg := &fakeRegistry{}
+
+	err := Run(context.Background(), gl, reg, log.New(io.Discard, false), Options{
+		Config:   config,
+		Manifest: filepath.Join(t.TempDir(), "manifest.md"),
+		Branches: map[string]string{"beta": "9573fff4"},
+	})
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+
+	if len(gl.revCalls) != 2 ||
+		gl.revCalls[0].ref != "qa-latest" || gl.revCalls[1].ref != "9573fff4" {
+		t.Errorf("вызовы Revision = %+v, want ref [qa-latest, 9573fff4] (beta — без перебора)", gl.revCalls)
+	}
+	if gl.revCalls[1].project != "aggredator/beta" {
+		t.Errorf("Revision project = %q, want aggredator/beta", gl.revCalls[1].project)
+	}
+
+	if len(gl.created) != 2 {
+		t.Fatalf("вызовов CreateTag = %d, want 2", len(gl.created))
+	}
+	if gl.created[0].ref != "aaaa1111" || gl.created[1].ref != "bbbb2222" {
+		t.Errorf("CreateTag = %+v, want ref [aaaa1111, bbbb2222]", gl.created)
+	}
+
+	if len(reg.calls) != 2 || reg.calls[0].image.Tag != "aaaa1111" || reg.calls[1].image.Tag != "bbbb2222" {
+		t.Errorf("Retag = %+v, want теги исходных образов [aaaa1111, bbbb2222]", reg.calls)
+	}
+}
+
+func TestRunBranchOverrideRefMissing(t *testing.T) {
+	config := writeConfig(t, `release: v1
+default-branch: ["qa-latest", "stable-latest"]
+
+services:
+  beta:
+    repo: git@host:aggredator/beta.git
+    images:
+      - harbor.rnds.pro/aggredator/beta
+`)
+	gl := &fakeGitLab{
+		refErrs: map[string]error{
+			"9573fff4": &gitlab.RevisionNotFoundError{Ref: "9573fff4", Project: "aggredator/beta"},
+		},
+	}
+
+	err := Run(context.Background(), gl, &fakeRegistry{}, log.New(io.Discard, false), Options{
+		Config:   config,
+		Manifest: filepath.Join(t.TempDir(), "manifest.md"),
+		Branches: map[string]string{"beta": "9573fff4"},
+	})
+	if err == nil {
+		t.Fatal("Run = nil, want error")
+	}
+	if want := "service beta: There is no '9573fff4' revision at aggredator/beta"; !strings.Contains(err.Error(), want) {
+		t.Errorf("ошибка = %q, want содержит %q", err.Error(), want)
+	}
+	if len(gl.revCalls) != 1 || gl.revCalls[0].ref != "9573fff4" {
+		t.Errorf("вызовы Revision = %+v, want ровно один по override-ref", gl.revCalls)
+	}
+}
+
+func TestRunBranchOverrideGhost(t *testing.T) {
+	config := writeConfig(t, goldenConfig)
+	gl := &fakeGitLab{revisions: map[string]string{"aggredator/service-a": "1f86c981"}}
+	reg := &fakeRegistry{}
+
+	err := Run(context.Background(), gl, reg, log.New(io.Discard, false), Options{
+		Config:   config,
+		Manifest: filepath.Join(t.TempDir(), "manifest.md"),
+		Branches: map[string]string{"ghost": "9573fff4"},
+	})
+	if err == nil {
+		t.Fatal("Run = nil, want error")
+	}
+	if want := "манифест " + config + ": переопределение ветки: сервис ghost не найден в манифесте"; !strings.Contains(err.Error(), want) {
+		t.Errorf("ошибка = %q, want содержит %q", err.Error(), want)
+	}
+	if len(gl.revCalls) != 0 || len(gl.created) != 0 || len(reg.calls) != 0 {
+		t.Errorf("побочные эффекты: Revision = %d, CreateTag = %d, Retag = %d, want нулевые",
+			len(gl.revCalls), len(gl.created), len(reg.calls))
+	}
+}
+
+func TestRunBranchOverrideDotLegacy(t *testing.T) {
+	config := writeConfig(t, `release: v1
+default-branch: master
+
+services:
+  service-a:
+    repo: git@host:aggredator/service-a.git
+    images:
+      - harbor.rnds.pro/aggredator/service-a
+
+  .legacy:
+    repo: git@host:aggredator/legacy.git
+    images:
+      - harbor.rnds.pro/aggredator/legacy
+`)
+	gl := &fakeGitLab{revisions: map[string]string{"aggredator/service-a": "1f86c981"}}
+	reg := &fakeRegistry{}
+
+	err := Run(context.Background(), gl, reg, log.New(io.Discard, false), Options{
+		Config:   config,
+		Manifest: filepath.Join(t.TempDir(), "manifest.md"),
+		Branches: map[string]string{".legacy": "9573fff4"},
+	})
+	if err == nil {
+		t.Fatal("Run = nil, want error")
+	}
+	if want := ": переопределение ветки: сервис .legacy не найден в манифесте"; !strings.Contains(err.Error(), want) {
+		t.Errorf("ошибка = %q, want содержит %q", err.Error(), want)
+	}
+	if len(gl.revCalls) != 0 || len(gl.created) != 0 || len(reg.calls) != 0 {
+		t.Errorf("побочные эффекты: Revision = %d, CreateTag = %d, Retag = %d, want нулевые",
+			len(gl.revCalls), len(gl.created), len(reg.calls))
+	}
+}
+
 func TestRunNameOverridesManifest(t *testing.T) {
 	stubNow(t)
 	config := writeConfig(t, goldenConfig) // release: v2026.11

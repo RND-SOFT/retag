@@ -191,6 +191,23 @@ func (m *Manifest) validate(path string) error {
 	return nil
 }
 
+func (m *Manifest) ApplyBranchOverrides(overrides map[string]string) error {
+	for name, ref := range overrides {
+		found := false
+		for i := range m.Services {
+			if m.Services[i].Name == name {
+				m.Services[i].Branch = ref
+				found = true
+				break
+			}
+		}
+		if !found {
+			return fmt.Errorf("переопределение ветки: сервис %s не найден в манифесте", name)
+		}
+	}
+	return nil
+}
+
 // ProjectName вычисляет имя GitLab-проекта из адреса репозитория (спека 6.3):
 //
 //	git@host:group/project.git     → "group/project" (часть после последнего ':');

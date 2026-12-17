@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -17,6 +18,12 @@ import (
 type fakeReleaseGitLab struct {
 	revisions map[string]string // project → ревизия
 	created   []releaseCreateCall
+	revCalls  []releaseRevCall
+}
+
+type releaseRevCall struct {
+	project string
+	ref     string
 }
 
 // releaseCreateCall — зафиксированный вызов CreateTag.
@@ -31,6 +38,7 @@ type releaseCreateCall struct {
 var _ release.GitLabAPI = (*fakeReleaseGitLab)(nil)
 
 func (f *fakeReleaseGitLab) Revision(ctx context.Context, project, ref string) (string, error) {
+	f.revCalls = append(f.revCalls, releaseRevCall{project: project, ref: ref})
 	if rev, ok := f.revisions[project]; ok {
 		return rev, nil
 	}
@@ -237,6 +245,36 @@ func TestBuildReleaseOptions(t *testing.T) {
 				manifest: "/flag/manifest.md",
 			},
 		},
+		{
+			name: "env RETAG_RELEASE_BRANCH — одна пара",
+			env:  map[string]string{"RETAG_RELEASE_BRANCH": "auth=12fe35ae"},
+			want: releaseOptions{config: "./release.yml", api: "harbor", manifest: "./manifest.md",
+				branches: map[string]string{"auth": "12fe35ae"}},
+		},
+		{
+			name: "env RETAG_RELEASE_BRANCH — несколько пар через запятую",
+			env:  map[string]string{"RETAG_RELEASE_BRANCH": "filatorgo=9573fff4, auth=12fe35ae"},
+			want: releaseOptions{config: "./release.yml", api: "harbor", manifest: "./manifest.md",
+				branches: map[string]string{"filatorgo": "9573fff4", "auth": "12fe35ae"}},
+		},
+		{
+			name: "несколько --branch флагов",
+			args: []string{"--branch=filatorgo=9573fff4", "--branch=auth=12fe35ae"},
+			want: releaseOptions{config: "./release.yml", api: "harbor", manifest: "./manifest.md",
+				branches: map[string]string{"filatorgo": "9573fff4", "auth": "12fe35ae"}},
+		},
+		{
+			name: "один --branch флаг вытесняет env целиком",
+			env:  map[string]string{"RETAG_RELEASE_BRANCH": "a=1,b=2"},
+			args: []string{"--branch=a=3"},
+			want: releaseOptions{config: "./release.yml", api: "harbor", manifest: "./manifest.md",
+				branches: map[string]string{"a": "3"}},
+		},
+		{
+			name: "пустой env RETAG_RELEASE_BRANCH — без переопределений",
+			env:  map[string]string{"RETAG_RELEASE_BRANCH": ""},
+			want: releaseOptions{config: "./release.yml", api: "harbor", manifest: "./manifest.md"},
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -251,7 +289,9 @@ func TestBuildReleaseOptions(t *testing.T) {
 			if err != nil {
 				t.Fatalf("buildReleaseOptions: %v", err)
 			}
-			if got != tc.want {
+			if got.config != tc.want.config || got.name != tc.want.name ||
+				got.project != tc.want.project || got.api != tc.want.api ||
+				got.manifest != tc.want.manifest || !maps.Equal(got.branches, tc.want.branches) {
 				t.Errorf("опции = %+v, want %+v", got, tc.want)
 			}
 		})
@@ -304,5 +344,149 @@ func TestReleaseNoArgs(t *testing.T) {
 	_, err := runCommand(t, "release", "unexpected")
 	if err == nil {
 		t.Fatal("ошибка = nil, want ошибка лишнего аргумента")
+	}
+}
+
+func TestReleaseBranchFlagErrors(t *testing.T) {
+	cases := []struct {
+		name string
+		env  string
+		args []string
+		want string
+	}{
+		{
+			name: "флаг без =",
+			args: []string{"--branch=filatorgo"},
+			want: `ветка сервиса: ожидается формат <сервис>=<ref>, получено "filatorgo"`,
+		},
+		{
+			name: "env без =",
+			env:  "filatorgo",
+			want: `ветка сервиса: ожидается формат <сервис>=<ref>, получено "filatorgo"`,
+		},
+		{
+			name: "env с хвостовой запятой",
+			env:  "auth=12fe35ae,",
+			want: `ветка сервиса: ожидается формат <сервис>=<ref>, получено ""`,
+		},
+		{
+			name: "env с двойной запятой",
+			env:  "a=1,,b=2",
+			want: `ветка сервиса: ожидается формат <сервис>=<ref>, получено ""`,
+		},
+		{
+			name: "env из одной запятой",
+			env:  ",",
+			want: `ветка сервиса: ожидается формат <сервис>=<ref>, получено ""`,
+		},
+		{
+			name: "пустой сервис",
+			args: []string{"--branch==9573fff4"},
+			want: `ветка сервиса: пустое имя сервиса в "=9573fff4"`,
+		},
+		{
+			name: "пустой ref",
+			args: []string{"--branch=filatorgo="},
+			want: "ветка сервиса: пустой ref для сервиса filatorgo",
+		},
+		{
+			name: "пустой ref с пробелами",
+			args: []string{"--branch=filatorgo= "},
+			want: "ветка сервиса: пустой ref для сервиса filatorgo",
+		},
+		{
+			name: "дубликат сервиса в флагах",
+			args: []string{"--branch=auth=12fe35ae", "--branch=auth=9573fff4"},
+			want: "ветка сервиса: сервис auth указан более одного раза",
+		},
+		{
+			name: "дубликат сервиса в env",
+			env:  "auth=12fe35ae,auth=9573fff4",
+			want: "ветка сервиса: сервис auth указан более одного раза",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.env != "" {
+				t.Setenv("RETAG_RELEASE_BRANCH", tc.env)
+			}
+			gl := &fakeReleaseGitLab{}
+			stubGitLabClient(t, gl)
+
+			_, err := runCommand(t, append([]string{"release"}, tc.args...)...)
+			if err == nil {
+				t.Fatal("ошибка = nil, want ошибку парсинга пар")
+			}
+			if !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("ошибка = %q, want содержит %q", err.Error(), tc.want)
+			}
+			if len(gl.revCalls) != 0 || len(gl.created) != 0 {
+				t.Errorf("побочные эффекты: Revision = %d, CreateTag = %d, want нулевые",
+					len(gl.revCalls), len(gl.created))
+			}
+		})
+	}
+}
+
+func TestReleaseBranchTrim(t *testing.T) {
+	cases := []struct {
+		name string
+		env  string
+		args []string
+		want map[string]string
+	}{
+		{
+			name: "флаг с пробелами",
+			args: []string{"--branch= service = 9573fff4 "},
+			want: map[string]string{"service": "9573fff4"},
+		},
+		{
+			name: "env с пробелами после запятой",
+			env:  "service = 9573fff4 , auth=12fe35ae",
+			want: map[string]string{"service": "9573fff4", "auth": "12fe35ae"},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.env != "" {
+				t.Setenv("RETAG_RELEASE_BRANCH", tc.env)
+			}
+			cmd := newReleaseCmd()
+			if err := cmd.ParseFlags(tc.args); err != nil {
+				t.Fatalf("ParseFlags: %v", err)
+			}
+			got, err := buildReleaseOptions(cmd)
+			if err != nil {
+				t.Fatalf("buildReleaseOptions: %v", err)
+			}
+			if !maps.Equal(got.branches, tc.want) {
+				t.Errorf("branches = %v, want %v", got.branches, tc.want)
+			}
+		})
+	}
+}
+
+func TestReleaseBranchFlagEndToEnd(t *testing.T) {
+	cfg := writeReleaseConfig(t, releaseConfigYAML)
+	manifestPath := filepath.Join(filepath.Dir(cfg), "out.md")
+
+	gl := &fakeReleaseGitLab{revisions: map[string]string{"aggredator/service-a": "1f86c981"}}
+	stubGitLabClient(t, gl)
+	reg := &fakeRegistryClient{}
+	stubRegistryClient(t, reg)
+
+	_, err := runCommand(t, "release", "--config="+cfg, "--manifest="+manifestPath,
+		"--branch=service-a=9573fff4")
+	if err != nil {
+		t.Fatalf("release: %v", err)
+	}
+	if len(gl.revCalls) != 1 || gl.revCalls[0].ref != "9573fff4" {
+		t.Errorf("вызовы Revision = %+v, want ровно один по ref 9573fff4", gl.revCalls)
+	}
+	if gl.revCalls[0].project != "aggredator/service-a" {
+		t.Errorf("Revision project = %q, want aggredator/service-a", gl.revCalls[0].project)
+	}
+	if len(gl.created) != 1 || gl.created[0].ref != "1f86c981" {
+		t.Errorf("CreateTag = %+v, want ref 1f86c981", gl.created)
 	}
 }

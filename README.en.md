@@ -29,6 +29,7 @@ Key properties:
 - promotes images between projects via the Harbor API v2.0 (copy artifact);
 - resolves a branch revision via the GitLab API (equivalent to `git ls-remote <ref>^{}`);
 - `default-branch` as ordered branch candidates (space-separated string or YAML list): the release uses the first branch that exists, priority by position;
+- `--branch` / `RETAG_RELEASE_BRANCH` — override the branch of an individual service without editing the manifest (`<service>=<ref>`, explicit-branch semantics, other services follow the manifest);
 - idempotency: re-running a release is safe; existing tags pointing to the same revision are not recreated;
 - release manifest is YAML with Go templates (`env`, `default`);
 - all configuration comes from environment variables (`RETAG_*`, `GITLAB_*`, `DOCKER_AUTH_CONFIG`), which is convenient for CI;
@@ -75,6 +76,11 @@ retag repo tag aggredator/service v1.2.3 --ref=master --message="Release v1.2.3"
 
 # --- release a set of services from ./release.yml ---
 retag release --name=v2026.11 --project=aggrelease
+
+# --- override the branch of an individual service without editing release.yml ---
+retag release --name=v2026.11 --branch=filatorgo=9573fff4
+# several services (env form, comma-separated pairs):
+RETAG_RELEASE_BRANCH="filatorgo=9573fff4,auth=12fe35ae" retag release --name=v2026.11
 
 # --- preview a release plan without making changes ---
 retag release --name=v2026.11 --project=aggrelease --dryrun

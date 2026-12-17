@@ -50,6 +50,7 @@ type Options struct {
 	Name     string // имя релиза; пусто → поле Release манифеста
 	Project  string // целевой проект Harbor (promotion); пусто — без promotion
 	Manifest string // путь выходного Markdown-файла (обязателен)
+	Branches map[string]string
 }
 
 // Run выполняет сценарий релиза (спека 6.5): манифест читается и
@@ -62,6 +63,9 @@ func Run(ctx context.Context, gl GitLabAPI, reg RegistryAPI, lg *log.Logger, opt
 	m, err := manifest.Load(opts.Config)
 	if err != nil {
 		return err
+	}
+	if err := m.ApplyBranchOverrides(opts.Branches); err != nil {
+		return fmt.Errorf("манифест %s: %w", opts.Config, err)
 	}
 
 	name := opts.Name

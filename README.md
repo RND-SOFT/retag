@@ -29,6 +29,7 @@
 - продвижение образов между проектами через Harbor API v2.0 (copy artifact);
 - определение ревизии ветки через GitLab API (эквивалент `git ls-remote <ref>^{}`);
 - `default-branch` — упорядоченные ветки-кандидаты (строка через пробел или YAML-список): релиз идёт по первой существующей ветке, приоритет — позицией;
+- `--branch` / `RETAG_RELEASE_BRANCH` — переопределение ветки отдельного сервиса без правки манифеста (`<сервис>=<ref>`, семантика явной ветки, остальные сервисы — по манифесту);
 - идемпотентность: повторный запуск релиза безопасен, существующие теги на ту же ревизию не пересоздаются;
 - манифест релиза — YAML с Go-шаблонами (`env`, `default`);
 - вся конфигурация — через переменные окружения (`RETAG_*`, `GITLAB_*`, `DOCKER_AUTH_CONFIG`), удобно для CI;
@@ -75,6 +76,11 @@ retag repo tag aggredator/service v1.2.3 --ref=master --message="Release v1.2.3"
 
 # --- выпустить релиз набора сервисов из ./release.yml ---
 retag release --name=v2026.11 --project=aggrelease
+
+# --- переопределить ветку отдельного сервиса, не меняя release.yml ---
+retag release --name=v2026.11 --branch=filatorgo=9573fff4
+# несколько сервисов (env-форма, пары через запятую):
+RETAG_RELEASE_BRANCH="filatorgo=9573fff4,auth=12fe35ae" retag release --name=v2026.11
 
 # --- посмотреть план релиза, ничего не меняя ---
 retag release --name=v2026.11 --project=aggrelease --dryrun

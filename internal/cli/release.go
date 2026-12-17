@@ -1,6 +1,9 @@
 package cli
 
 import (
+	"fmt"
+	"strings"
+
 	"github.com/spf13/cobra"
 
 	"github.com/RnD-Soft/retag/internal/config"
@@ -14,6 +17,7 @@ type releaseOptions struct {
 	project  string // целевой проект Harbor (promotion); пусто — без promotion
 	api      string // тип API реестра
 	manifest string // путь выходного Markdown-манифеста релиза
+	branches map[string]string
 }
 
 // newReleaseCmd создаёт команду release (спека 4.3). Конструктор (а не
@@ -45,6 +49,7 @@ docs/FUNCTIONAL.md, разделы 5–6): определение ревизий
 				Name:     opts.name,
 				Project:  opts.project,
 				Manifest: opts.manifest,
+				Branches: opts.branches,
 			})
 		},
 	}
@@ -61,8 +66,40 @@ docs/FUNCTIONAL.md, разделы 5–6): определение ревизий
 		"тип API реестра; реализован только harbor (env RETAG_RELEASE_API)")
 	cmd.Flags().String("manifest", config.Env("RETAG_RELEASE_MANIFEST", "./manifest.md"),
 		"файл выгрузки Markdown-манифеста релиза (env RETAG_RELEASE_MANIFEST)")
+	cmd.Flags().StringArray("branch", branchFlagDefaults(),
+		"переопределение ветки сервиса: <сервис>=<ref>, повторяем (env RETAG_RELEASE_BRANCH — пары через запятую)")
 
 	return cmd
+}
+
+func branchFlagDefaults() []string {
+	v := config.Env("RETAG_RELEASE_BRANCH", "")
+	if v == "" {
+		return nil
+	}
+	return strings.Split(v, ",")
+}
+
+func parseBranchPairs(values []string) (map[string]string, error) {
+	pairs := make(map[string]string, len(values))
+	for _, v := range values {
+		name, ref, ok := strings.Cut(v, "=")
+		if !ok {
+			return nil, fmt.Errorf("ветка сервиса: ожидается формат <сервис>=<ref>, получено %q", v)
+		}
+		name, ref = strings.TrimSpace(name), strings.TrimSpace(ref)
+		if name == "" {
+			return nil, fmt.Errorf("ветка сервиса: пустое имя сервиса в %q", v)
+		}
+		if ref == "" {
+			return nil, fmt.Errorf("ветка сервиса: пустой ref для сервиса %s", name)
+		}
+		if _, dup := pairs[name]; dup {
+			return nil, fmt.Errorf("ветка сервиса: сервис %s указан более одного раза", name)
+		}
+		pairs[name] = ref
+	}
+	return pairs, nil
 }
 
 // buildReleaseOptions разбирает опции команды release. Чистая функция —
@@ -85,6 +122,13 @@ func buildReleaseOptions(cmd *cobra.Command) (releaseOptions, error) {
 		return releaseOptions{}, err
 	}
 	if opts.manifest, err = flags.GetString("manifest"); err != nil {
+		return releaseOptions{}, err
+	}
+	values, err := flags.GetStringArray("branch")
+	if err != nil {
+		return releaseOptions{}, err
+	}
+	if opts.branches, err = parseBranchPairs(values); err != nil {
 		return releaseOptions{}, err
 	}
 	return opts, nil

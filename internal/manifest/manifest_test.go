@@ -501,3 +501,112 @@ func TestProjectName(t *testing.T) {
 		})
 	}
 }
+
+func TestApplyBranchOverrides(t *testing.T) {
+	path := writeFile(t, t.TempDir(), "release.yml", validYAML)
+	m, err := Load(path)
+	if err != nil {
+		t.Fatalf("Load(%q): %v", path, err)
+	}
+
+	err = m.ApplyBranchOverrides(map[string]string{
+		"service-a": "9573fff4",
+		"service-b": "12fe35ae",
+	})
+	if err != nil {
+		t.Fatalf("ApplyBranchOverrides: %v", err)
+	}
+	if got := m.Services[0]; got.Name != "service-a" || got.Branch != "9573fff4" {
+		t.Errorf("service-a = %+v, want Branch 9573fff4", got)
+	}
+	if got := m.Services[1]; got.Name != "service-b" || got.Branch != "12fe35ae" {
+		t.Errorf("service-b = %+v, want Branch 12fe35ae (перекрыта явная release)", got)
+	}
+}
+
+func TestApplyBranchOverridesUntouched(t *testing.T) {
+	path := writeFile(t, t.TempDir(), "release.yml", `release: v1
+default-branch: master
+
+services:
+  solo:
+    repo: git@host:aggredator/solo.git
+    images:
+      - harbor.rnds.pro/aggredator/solo
+  pinned:
+    repo: git@host:aggredator/pinned.git
+    branch: release
+    images:
+      - harbor.rnds.pro/aggredator/pinned
+  third:
+    repo: git@host:aggredator/third.git
+    images:
+      - harbor.rnds.pro/aggredator/third
+`)
+	m, err := Load(path)
+	if err != nil {
+		t.Fatalf("Load(%q): %v", path, err)
+	}
+
+	err = m.ApplyBranchOverrides(map[string]string{"solo": "9573fff4"})
+	if err != nil {
+		t.Fatalf("ApplyBranchOverrides: %v", err)
+	}
+	if got := m.Services[0]; got.Name != "solo" || got.Branch != "9573fff4" {
+		t.Errorf("solo = %+v, want Branch 9573fff4", got)
+	}
+	if got := m.Services[1]; got.Name != "pinned" || got.Branch != "release" {
+		t.Errorf("pinned = %+v, want Branch release без изменений", got)
+	}
+	if got := m.Services[2]; got.Name != "third" || got.Branch != "" {
+		t.Errorf("third = %+v, want пустая Branch без изменений", got)
+	}
+}
+
+func TestApplyBranchOverridesUnknown(t *testing.T) {
+	path := writeFile(t, t.TempDir(), "release.yml", validYAML)
+	m, err := Load(path)
+	if err != nil {
+		t.Fatalf("Load(%q): %v", path, err)
+	}
+
+	err = m.ApplyBranchOverrides(map[string]string{"ghost": "9573fff4"})
+	if err == nil {
+		t.Fatal("ApplyBranchOverrides = nil, want error")
+	}
+	if want := "переопределение ветки: сервис ghost не найден в манифесте"; !strings.Contains(err.Error(), want) {
+		t.Errorf("ошибка = %q, want содержит %q", err.Error(), want)
+	}
+}
+
+func TestApplyBranchOverridesDotLegacy(t *testing.T) {
+	path := writeFile(t, t.TempDir(), "release.yml", `release: v1
+default-branch: master
+
+services:
+  service-a:
+    repo: git@host:aggredator/service-a.git
+    images:
+      - harbor.rnds.pro/aggredator/service-a
+
+  .legacy:
+    repo: git@host:aggredator/legacy.git
+    images:
+      - harbor.rnds.pro/aggredator/legacy
+`)
+	m, err := Load(path)
+	if err != nil {
+		t.Fatalf("Load(%q): %v", path, err)
+	}
+	if len(m.Services) != 1 {
+		t.Fatalf("len(Services) = %d, want 1 (.legacy исключён)", len(m.Services))
+	}
+
+	err = m.ApplyBranchOverrides(map[string]string{".legacy": "9573fff4"})
+	if err == nil {
+		t.Fatal("ApplyBranchOverrides = nil, want error")
+	}
+	if want := "переопределение ветки: сервис .legacy не найден в манифесте"; !strings.Contains(err.Error(), want) {
+		t.Errorf("ошибка = %q, want содержит %q", err.Error(), want)
+	}
+}
