@@ -183,7 +183,7 @@ func TestRevisionNotFound(t *testing.T) {
 }
 
 // TestRevisionRefNotFound: 404 с телом «404 Ref Not Found» — проект
-// существует, не найден запрошенный ref (fallback-ветка применяется
+// существует, не найден запрошенный ref (кандидаты default-branch
 // только в этом случае, спека 6.3).
 func TestRevisionRefNotFound(t *testing.T) {
 	client := newServer(t, &reqCapture{}, func(w http.ResponseWriter) {

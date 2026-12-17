@@ -50,8 +50,8 @@ func TestLoad(t *testing.T) {
 	if m.Release != "v2026.11" {
 		t.Errorf("Release = %q, want %q", m.Release, "v2026.11")
 	}
-	if m.DefaultBranch != "master" {
-		t.Errorf("DefaultBranch = %q, want %q", m.DefaultBranch, "master")
+	if !slices.Equal(m.DefaultBranches, BranchList{"master"}) {
+		t.Errorf("DefaultBranches = %v, want [master]", m.DefaultBranches)
 	}
 	if m.DefaultSuffix != "qa" {
 		t.Errorf("DefaultSuffix = %q, want %q", m.DefaultSuffix, "qa")
@@ -195,37 +195,156 @@ func TestLoadTemplateEnv(t *testing.T) {
 	})
 }
 
-func TestLoadFallbackBranch(t *testing.T) {
-	t.Run("ключ задан", func(t *testing.T) {
-		path := writeFile(t, t.TempDir(), "release.yml", `release: v1
-fallback-branch: qa-latest
-default-branch: master
-
+// TestLoadDefaultBranches — формы поля default-branch (спека 5):
+// скаляр с пробельными разделителями и YAML-список; порядок —
+// приоритет; пустые значения сходятся к пустому списку; ошибка —
+// только маппинг и не-скалярный элемент.
+func TestLoadDefaultBranches(t *testing.T) {
+	const svc = `
 services:
   a:
     repo: git@h:g/a.git
     images: [r/i]
-`)
+`
+	t.Run("строка — ветки через пробел", func(t *testing.T) {
+		path := writeFile(t, t.TempDir(), "release.yml", `release: v1
+default-branch: "qa-latest stable-latest"
+`+svc)
 		m, err := Load(path)
 		if err != nil {
 			t.Fatalf("Load(%q): %v", path, err)
 		}
-		if m.FallbackBranch != "qa-latest" {
-			t.Errorf("FallbackBranch = %q, want %q", m.FallbackBranch, "qa-latest")
-		}
-		if m.DefaultBranch != "master" {
-			t.Errorf("DefaultBranch = %q, want %q", m.DefaultBranch, "master")
+		want := BranchList{"qa-latest", "stable-latest"}
+		if !slices.Equal(m.DefaultBranches, want) {
+			t.Errorf("DefaultBranches = %v, want %v", m.DefaultBranches, want)
 		}
 	})
 
-	t.Run("ключ отсутствует", func(t *testing.T) {
-		path := writeFile(t, t.TempDir(), "release.yml", validYAML)
+	t.Run("строка — табы и кратные пробелы", func(t *testing.T) {
+		path := writeFile(t, t.TempDir(), "release.yml", `release: v1
+default-branch: "  qa-latest		stable-latest	"
+`+svc)
 		m, err := Load(path)
 		if err != nil {
 			t.Fatalf("Load(%q): %v", path, err)
 		}
-		if m.FallbackBranch != "" {
-			t.Errorf("FallbackBranch = %q, want пустое (ключ не задан)", m.FallbackBranch)
+		want := BranchList{"qa-latest", "stable-latest"}
+		if !slices.Equal(m.DefaultBranches, want) {
+			t.Errorf("DefaultBranches = %v, want %v", m.DefaultBranches, want)
+		}
+	})
+
+	t.Run("flow-список", func(t *testing.T) {
+		path := writeFile(t, t.TempDir(), "release.yml", `release: v1
+default-branch: ["qa-latest", "stable-latest"]
+`+svc)
+		m, err := Load(path)
+		if err != nil {
+			t.Fatalf("Load(%q): %v", path, err)
+		}
+		want := BranchList{"qa-latest", "stable-latest"}
+		if !slices.Equal(m.DefaultBranches, want) {
+			t.Errorf("DefaultBranches = %v, want %v", m.DefaultBranches, want)
+		}
+	})
+
+	t.Run("block-список", func(t *testing.T) {
+		path := writeFile(t, t.TempDir(), "release.yml", `release: v1
+default-branch:
+  - qa-latest
+  - stable-latest
+`+svc)
+		m, err := Load(path)
+		if err != nil {
+			t.Fatalf("Load(%q): %v", path, err)
+		}
+		want := BranchList{"qa-latest", "stable-latest"}
+		if !slices.Equal(m.DefaultBranches, want) {
+			t.Errorf("DefaultBranches = %v, want %v", m.DefaultBranches, want)
+		}
+	})
+
+	t.Run("пустые значения — пустой список", func(t *testing.T) {
+		for name, value := range map[string]string{
+			"ключ отсутствует":  "",
+			"null-явный":        "default-branch: ~\n",
+			"null-пустой":       "default-branch:\n",
+			"пустая строка":     `default-branch: ""` + "\n",
+			"whitespace-строка": `default-branch: "   "` + "\n",
+			"пустой список":     "default-branch: []\n",
+			"пустые элементы":   `default-branch: ["", "  "]` + "\n",
+		} {
+			t.Run(name, func(t *testing.T) {
+				path := writeFile(t, t.TempDir(), "release.yml", "release: v1\n"+value+svc)
+				m, err := Load(path)
+				if err != nil {
+					t.Fatalf("Load(%q): %v", path, err)
+				}
+				if len(m.DefaultBranches) != 0 {
+					t.Errorf("DefaultBranches = %v, want пустой", m.DefaultBranches)
+				}
+			})
+		}
+	})
+
+	t.Run("числоподобные скаляры — строки-кандидаты", func(t *testing.T) {
+		for _, tc := range []struct {
+			value string
+			want  BranchList
+		}{
+			{value: "default-branch: 42\n", want: BranchList{"42"}},
+			{value: "default-branch: 2.1\n", want: BranchList{"2.1"}},
+			{value: "default-branch: true\n", want: BranchList{"true"}},
+		} {
+			t.Run(tc.value, func(t *testing.T) {
+				path := writeFile(t, t.TempDir(), "release.yml", "release: v1\n"+tc.value+svc)
+				m, err := Load(path)
+				if err != nil {
+					t.Fatalf("Load(%q): %v", path, err)
+				}
+				if !slices.Equal(m.DefaultBranches, tc.want) {
+					t.Errorf("DefaultBranches = %v, want %v", m.DefaultBranches, tc.want)
+				}
+			})
+		}
+	})
+
+	t.Run("маппинг — ошибка", func(t *testing.T) {
+		path := writeFile(t, t.TempDir(), "release.yml", `release: v1
+default-branch:
+  qa: latest
+`+svc)
+		_, err := Load(path)
+		if err == nil {
+			t.Fatal("Load = nil, want error (маппинг не поддерживается)")
+		}
+		if !strings.Contains(err.Error(), "default-branch") {
+			t.Errorf("ошибка = %q, want упоминание default-branch", err.Error())
+		}
+	})
+
+	t.Run("не-скалярный элемент списка — ошибка", func(t *testing.T) {
+		path := writeFile(t, t.TempDir(), "release.yml", `release: v1
+default-branch: [[a, b]]
+`+svc)
+		_, err := Load(path)
+		if err == nil {
+			t.Fatal("Load = nil, want error (элемент списка не скаляр)")
+		}
+	})
+
+	t.Run("ключ fallback-branch игнорируется", func(t *testing.T) {
+		path := writeFile(t, t.TempDir(), "release.yml", `release: v1
+fallback-branch: qa-latest
+default-branch: master
+`+svc)
+		m, err := Load(path)
+		if err != nil {
+			t.Fatalf("Load(%q): %v", path, err)
+		}
+		want := BranchList{"master"}
+		if !slices.Equal(m.DefaultBranches, want) {
+			t.Errorf("DefaultBranches = %v, want %v", m.DefaultBranches, want)
 		}
 	})
 }

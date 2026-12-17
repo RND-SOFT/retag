@@ -28,6 +28,7 @@ Key properties:
 - operates on images via the Docker Registry HTTP API V2 (manifest GET/PUT — traffic in kilobytes, layers are never transferred);
 - promotes images between projects via the Harbor API v2.0 (copy artifact);
 - resolves a branch revision via the GitLab API (equivalent to `git ls-remote <ref>^{}`);
+- `default-branch` as ordered branch candidates (space-separated string or YAML list): the release uses the first branch that exists, priority by position;
 - idempotency: re-running a release is safe; existing tags pointing to the same revision are not recreated;
 - release manifest is YAML with Go templates (`env`, `default`);
 - all configuration comes from environment variables (`RETAG_*`, `GITLAB_*`, `DOCKER_AUTH_CONFIG`), which is convenient for CI;

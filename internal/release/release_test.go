@@ -460,14 +460,13 @@ func TestRunRevisionError(t *testing.T) {
 	}
 }
 
-// TestRunFallbackBranch: ветка default-branch не найдена (ref не найден
-// при существующем проекте) — релиз продолжается с fallback-ветки
-// (спека 6.3): ревизия fallback-ветки в ретеге, git-теге и Markdown.
-func TestRunFallbackBranch(t *testing.T) {
+// TestRunCandidateList: первый кандидат не найден (ref не найден при
+// существующем проекте) — релиз продолжается со следующего (спека 6.3):
+// ревизия найденной ветки в инфо-строке, ретеге, git-теге и Markdown.
+func TestRunCandidateList(t *testing.T) {
 	stubNow(t)
 	config := writeConfig(t, `release: v1
-default-branch: master
-fallback-branch: qa-latest
+default-branch: "master qa-latest"
 default-suffix: qa
 
 services:
@@ -484,10 +483,11 @@ services:
 	}
 	reg := &fakeRegistry{}
 	buf := &bytes.Buffer{}
+	manifestPath := filepath.Join(filepath.Dir(config), "manifest.md")
 
 	err := Run(context.Background(), gl, reg, log.New(buf, false), Options{
 		Config:   config,
-		Manifest: filepath.Join(t.TempDir(), "manifest.md"),
+		Manifest: manifestPath,
 	})
 	if err != nil {
 		t.Fatalf("Run: %v", err)
@@ -498,46 +498,56 @@ services:
 		gl.revCalls[0].ref != "master" || gl.revCalls[1].ref != "qa-latest" {
 		t.Fatalf("вызовы Revision = %+v, want ref [master, qa-latest]", gl.revCalls)
 	}
-	// Ретег — тег исходного образа из ревизии fallback-ветки.
+	// Ретег — тег исходного образа из ревизии найденной ветки.
 	if len(reg.calls) != 1 || reg.calls[0].image.Tag != "dddd4444-qa" {
 		t.Errorf("Retag = %+v, want тег исходного образа dddd4444-qa", reg.calls)
 	}
-	// Git-тег — на ревизии fallback-ветки.
+	// Git-тег — на ревизии найденной ветки.
 	if len(gl.created) != 1 || gl.created[0].ref != "dddd4444" {
 		t.Errorf("CreateTag = %+v, want ref dddd4444", gl.created)
 	}
-	// From-строки лога и Markdown — с fallback-веткой и её ревизией.
+	// Инфо-строка лога — с найденной веткой; WARNING — про пропуск.
 	out := buf.String()
 	if want := "\x1b[33mservice-a\x1b[0m, \x1b[1mdddd4444\x1b[0m@qa-latest:"; !strings.Contains(out, want) {
 		t.Errorf("лог не содержит %q:\n%s", want, out)
 	}
-	if !strings.Contains(out, "WARNING: There is no 'master' revision at aggredator/service-a, falling back to 'qa-latest'") {
-		t.Errorf("лог не содержит WARNING-строку fallback:\n%s", out)
+	if want := "WARNING: There is no 'master' revision at aggredator/service-a, trying 'qa-latest'"; !strings.Contains(out, want) {
+		t.Errorf("лог не содержит WARNING-строку перебора:\n%s", out)
+	}
+	// Markdown — версия по ревизии найденной ветки.
+	data, err := os.ReadFile(manifestPath)
+	if err != nil {
+		t.Fatalf("чтение manifest.md: %v", err)
+	}
+	if !strings.Contains(string(data), "**Version**: dddd4444-qa") {
+		t.Errorf("manifest.md не содержит версию dddd4444-qa:\n%s", data)
 	}
 }
 
-// TestRunFallbackExplicitBranch: явная ветка сервиса не найдена —
-// fallback применяется так же, как для default-branch (спека 6.3).
-func TestRunFallbackExplicitBranch(t *testing.T) {
+// TestRunCandidatePriorityPositional: приоритет — позицией. Из трёх
+// кандидатов существует только второй — релиз идёт по нему, третий
+// не запрашивается.
+func TestRunCandidatePriorityPositional(t *testing.T) {
 	stubNow(t)
 	config := writeConfig(t, `release: v1
-fallback-branch: qa-latest
+default-branch: ["qa-latest", "stable-latest", "prod-latest"]
 
 services:
   service-a:
     repo: git@host:aggredator/service-a.git
-    branch: release
     images:
       - harbor.rnds.pro/aggredator/service-a
 `)
 	gl := &fakeGitLab{
-		revisions: map[string]string{"aggredator/service-a": "eeee5555"},
+		revisions: map[string]string{"aggredator/service-a": "bbbb2222"},
 		refErrs: map[string]error{
-			"release": &gitlab.RevisionNotFoundError{Ref: "release", Project: "aggredator/service-a"},
+			"qa-latest":   &gitlab.RevisionNotFoundError{Ref: "qa-latest", Project: "aggredator/service-a"},
+			"prod-latest": &gitlab.RevisionNotFoundError{Ref: "prod-latest", Project: "aggredator/service-a"},
 		},
 	}
+	reg := &fakeRegistry{}
 
-	err := Run(context.Background(), gl, &fakeRegistry{}, log.New(io.Discard, false), Options{
+	err := Run(context.Background(), gl, reg, log.New(io.Discard, false), Options{
 		Config:   config,
 		Manifest: filepath.Join(t.TempDir(), "manifest.md"),
 	})
@@ -545,22 +555,31 @@ services:
 		t.Fatalf("Run: %v", err)
 	}
 	if len(gl.revCalls) != 2 ||
-		gl.revCalls[0].ref != "release" || gl.revCalls[1].ref != "qa-latest" {
-		t.Fatalf("вызовы Revision = %+v, want ref [release, qa-latest]", gl.revCalls)
+		gl.revCalls[0].ref != "qa-latest" || gl.revCalls[1].ref != "stable-latest" {
+		t.Fatalf("вызовы Revision = %+v, want ref [qa-latest, stable-latest]", gl.revCalls)
 	}
-	if len(gl.created) != 1 || gl.created[0].ref != "eeee5555" {
-		t.Errorf("CreateTag = %+v, want ref eeee5555", gl.created)
+	if len(reg.calls) != 1 || reg.calls[0].image.Tag != "bbbb2222" {
+		t.Errorf("Retag = %+v, want тег исходного образа bbbb2222", reg.calls)
 	}
 }
 
-// TestRunFallbackNotSetKeepsError: fallback не задан — ошибка «ревизия
-// не найдена» возвращается как раньше, без повторных попыток (спека 6.3).
-func TestRunFallbackNotSetKeepsError(t *testing.T) {
+// TestRunCandidateNetworkError: ошибка, не связанная с «ref не найден»
+// (сеть, 5xx), прерывает перебор — ровно один вызов Revision.
+func TestRunCandidateNetworkError(t *testing.T) {
 	stubNow(t)
-	config := writeConfig(t, goldenConfig)
+	config := writeConfig(t, `release: v1
+default-branch: ["master", "qa-latest"]
+
+services:
+  service-a:
+    repo: git@host:aggredator/service-a.git
+    images:
+      - harbor.rnds.pro/aggredator/service-a
+`)
+	boom := errors.New("GitLab: connection reset")
 	gl := &fakeGitLab{
 		refErrs: map[string]error{
-			"master": &gitlab.RevisionNotFoundError{Ref: "master", Project: "aggredator/service-a"},
+			"master": boom,
 		},
 	}
 
@@ -571,21 +590,20 @@ func TestRunFallbackNotSetKeepsError(t *testing.T) {
 	if err == nil {
 		t.Fatal("Run = nil, want error")
 	}
-	if want := "service service-a: There is no 'master' revision at aggredator/service-a"; !strings.Contains(err.Error(), want) {
-		t.Errorf("ошибка = %q, want содержит %q", err.Error(), want)
+	if !errors.Is(err, boom) {
+		t.Errorf("ошибка = %q, want обёрнутую исходную", err.Error())
 	}
-	if len(gl.revCalls) != 1 {
-		t.Errorf("вызовов Revision = %d, want 1 (fallback не задан)", len(gl.revCalls))
+	if len(gl.revCalls) != 1 || gl.revCalls[0].ref != "master" {
+		t.Errorf("вызовы Revision = %+v, want ровно один по master", gl.revCalls)
 	}
 }
 
-// TestRunFallbackProjectMissing: не найден сам проект — fallback не
-// выполняется, релиз падает с первой ошибкой (спека 6.3).
-func TestRunFallbackProjectMissing(t *testing.T) {
+// TestRunCandidateProjectMissingMidList: не найден сам проект — перебор
+// не продолжается, релиз падает с первой ошибкой (спека 6.3).
+func TestRunCandidateProjectMissingMidList(t *testing.T) {
 	stubNow(t)
 	config := writeConfig(t, `release: v1
-default-branch: master
-fallback-branch: qa-latest
+default-branch: ["master", "qa-latest"]
 
 services:
   service-a:
@@ -610,17 +628,119 @@ services:
 		t.Errorf("ошибка = %q, want содержит %q", err.Error(), want)
 	}
 	if len(gl.revCalls) != 1 {
-		t.Errorf("вызовов Revision = %d, want 1 (проект не найден — fallback не выполняется)", len(gl.revCalls))
+		t.Errorf("вызовов Revision = %d, want 1 (проект не найден — перебор не продолжается)", len(gl.revCalls))
 	}
 }
 
-// TestRunFallbackBranchMissing: fallback-ветка тоже не найдена — релиз
-// падает с ошибкой про fallback-ветку, попыток больше нет (спека 6.3).
-func TestRunFallbackBranchMissing(t *testing.T) {
+// TestRunCandidateExplicitBranchStrict: явная ветка сервиса перекрывает
+// список целиком и жёстка: не найдена — ошибка без перебора кандидатов.
+func TestRunCandidateExplicitBranchStrict(t *testing.T) {
 	stubNow(t)
 	config := writeConfig(t, `release: v1
-default-branch: master
-fallback-branch: qa-latest
+default-branch: ["qa-latest", "stable-latest"]
+
+services:
+  service-a:
+    repo: git@host:aggredator/service-a.git
+    branch: release
+    images:
+      - harbor.rnds.pro/aggredator/service-a
+`)
+	gl := &fakeGitLab{
+		refErrs: map[string]error{
+			"release": &gitlab.RevisionNotFoundError{Ref: "release", Project: "aggredator/service-a"},
+		},
+	}
+
+	err := Run(context.Background(), gl, &fakeRegistry{}, log.New(io.Discard, false), Options{
+		Config:   config,
+		Manifest: filepath.Join(t.TempDir(), "manifest.md"),
+	})
+	if err == nil {
+		t.Fatal("Run = nil, want error")
+	}
+	if want := "service service-a: There is no 'release' revision at aggredator/service-a"; !strings.Contains(err.Error(), want) {
+		t.Errorf("ошибка = %q, want содержит %q", err.Error(), want)
+	}
+	if len(gl.revCalls) != 1 || gl.revCalls[0].ref != "release" {
+		t.Errorf("вызовы Revision = %+v, want ровно один по явной ветке", gl.revCalls)
+	}
+}
+
+// TestRunCandidateExplicitBranchFound: явная ветка найдена — кандидаты
+// default-branch не запрашиваются вовсе.
+func TestRunCandidateExplicitBranchFound(t *testing.T) {
+	stubNow(t)
+	config := writeConfig(t, `release: v1
+default-branch: ["qa-latest", "stable-latest"]
+
+services:
+  service-a:
+    repo: git@host:aggredator/service-a.git
+    branch: release
+    images:
+      - harbor.rnds.pro/aggredator/service-a
+`)
+	gl := &fakeGitLab{
+		revisions: map[string]string{"aggredator/service-a": "eeee5555"},
+		refErrs: map[string]error{
+			"qa-latest":     &gitlab.RevisionNotFoundError{Ref: "qa-latest", Project: "aggredator/service-a"},
+			"stable-latest": &gitlab.RevisionNotFoundError{Ref: "stable-latest", Project: "aggredator/service-a"},
+		},
+	}
+
+	err := Run(context.Background(), gl, &fakeRegistry{}, log.New(io.Discard, false), Options{
+		Config:   config,
+		Manifest: filepath.Join(t.TempDir(), "manifest.md"),
+	})
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if len(gl.revCalls) != 1 || gl.revCalls[0].ref != "release" {
+		t.Errorf("вызовы Revision = %+v, want ровно один по явной ветке", gl.revCalls)
+	}
+	if len(gl.created) != 1 || gl.created[0].ref != "eeee5555" {
+		t.Errorf("CreateTag = %+v, want ref eeee5555", gl.created)
+	}
+}
+
+// TestRunSingleCandidateKeepsError: кандидат один — ошибка «ревизия не
+// найдена» возвращается как раньше, без warning (спека 6.3).
+func TestRunSingleCandidateKeepsError(t *testing.T) {
+	stubNow(t)
+	config := writeConfig(t, goldenConfig)
+	gl := &fakeGitLab{
+		refErrs: map[string]error{
+			"master": &gitlab.RevisionNotFoundError{Ref: "master", Project: "aggredator/service-a"},
+		},
+	}
+	buf := &bytes.Buffer{}
+
+	err := Run(context.Background(), gl, &fakeRegistry{}, log.New(buf, false), Options{
+		Config:   config,
+		Manifest: filepath.Join(t.TempDir(), "manifest.md"),
+	})
+	if err == nil {
+		t.Fatal("Run = nil, want error")
+	}
+	if want := "service service-a: There is no 'master' revision at aggredator/service-a"; !strings.Contains(err.Error(), want) {
+		t.Errorf("ошибка = %q, want содержит %q", err.Error(), want)
+	}
+	if len(gl.revCalls) != 1 {
+		t.Errorf("вызовов Revision = %d, want 1 (кандидат один)", len(gl.revCalls))
+	}
+	if strings.Contains(buf.String(), "WARNING") {
+		t.Errorf("для единственного кандидата warning не ожидается:\n%s", buf.String())
+	}
+}
+
+// TestRunCandidateListExhausted: ни один кандидат не найден — релиз
+// падает с ошибкой про последнюю ветку; warning по всем, кроме
+// последней (спека 6.3).
+func TestRunCandidateListExhausted(t *testing.T) {
+	stubNow(t)
+	config := writeConfig(t, `release: v1
+default-branch: "master qa-latest"
 
 services:
   service-a:
@@ -634,8 +754,9 @@ services:
 			"qa-latest": &gitlab.RevisionNotFoundError{Ref: "qa-latest", Project: "aggredator/service-a"},
 		},
 	}
+	buf := &bytes.Buffer{}
 
-	err := Run(context.Background(), gl, &fakeRegistry{}, log.New(io.Discard, false), Options{
+	err := Run(context.Background(), gl, &fakeRegistry{}, log.New(buf, false), Options{
 		Config:   config,
 		Manifest: filepath.Join(t.TempDir(), "manifest.md"),
 	})
@@ -646,7 +767,41 @@ services:
 		t.Errorf("ошибка = %q, want содержит %q", err.Error(), want)
 	}
 	if len(gl.revCalls) != 2 {
-		t.Errorf("вызовов Revision = %d, want 2 (ветка, затем fallback)", len(gl.revCalls))
+		t.Errorf("вызовов Revision = %d, want 2 (по числу кандидатов)", len(gl.revCalls))
+	}
+	out := buf.String()
+	if want := "WARNING: There is no 'master' revision at aggredator/service-a, trying 'qa-latest'"; !strings.Contains(out, want) {
+		t.Errorf("лог не содержит WARNING-строку перебора:\n%s", out)
+	}
+	if got := strings.Count(out, "WARNING:"); got != 1 {
+		t.Errorf("WARNING-строк в логе = %d, want 1 (последний кандидат — без warning)", got)
+	}
+}
+
+// TestRunBranchRequiredEmptyList: default-branch — пустая строка (пустой
+// список кандидатов) без явной ветки — прежняя ошибка «ветка не задана».
+func TestRunBranchRequiredEmptyList(t *testing.T) {
+	stubNow(t)
+	config := writeConfig(t, `release: v1
+default-branch: ""
+
+services:
+  service-a:
+    repo: git@host:aggredator/service-a.git
+    images:
+      - harbor.rnds.pro/aggredator/service-a
+`)
+
+	err := Run(context.Background(), &fakeGitLab{}, &fakeRegistry{}, log.New(io.Discard, false), Options{
+		Config:   config,
+		Manifest: filepath.Join(t.TempDir(), "manifest.md"),
+	})
+	if err == nil {
+		t.Fatal("Run = nil, want error")
+	}
+	if !strings.Contains(err.Error(), "service service-a: ветка не задана (branch или default-branch)") {
+		t.Errorf("ошибка = %q, want %q", err.Error(),
+			"service service-a: ветка не задана (branch или default-branch)")
 	}
 }
 

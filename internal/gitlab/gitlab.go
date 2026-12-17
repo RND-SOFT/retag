@@ -75,8 +75,8 @@ type Tag struct {
 // разыменование аннотированных тегов выполняет сам GitLab.
 // Нет проекта или нет ref — ошибка *RevisionNotFoundError с текстом
 // There is no '<ref>' revision at <project>; ProjectMissing различает случаи
-// (нет проекта / нет ref) — сценарий release делает fallback только при
-// не найденном ref (спека 6.3).
+// (нет проекта / нет ref) — сценарий release перебирает кандидатов
+// default-branch только при не найденном ref (спека 6.3).
 func (c *Client) Revision(ctx context.Context, project, ref string) (string, error) {
 	q := url.Values{}
 	q.Set("ref_name", ref)
@@ -237,7 +237,7 @@ func (c *Client) dryRun(method, u string) {
 
 // RevisionNotFoundError — ошибка «ревизия не найдена» (спека 10): не найден
 // проект GitLab (ProjectMissing) либо не найден ref при существующем проекте.
-// Выделена типом, чтобы сценарий release мог отличить случаи: fallback-ветка
+// Выделена типом, чтобы сценарий release мог отличить случаи: перебор
 // применяется только при не найденном ref (спека 6.3). Текст ошибки — прежний.
 type RevisionNotFoundError struct {
 	Ref            string // запрошенный ref: ветка, тег или SHA

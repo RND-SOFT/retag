@@ -31,13 +31,51 @@ type Service struct {
 	Images []string `yaml:"images"` // образы без тега; тег — ревизия репозитория
 }
 
+// BranchList — упорядоченный список веток-кандидатов (спека 5): поле
+// default-branch задаётся скаляром (ветки через пробельные символы)
+// или последовательностью YAML; порядок задаёт приоритет перебора.
+type BranchList []string
+
+// UnmarshalYAML разбирает обе формы поля default-branch. Скаляр —
+// strings.Fields (пустые отбрасываются); последовательность — элементы
+// по одному, пустые отбрасываются; null и пустое значение — пустой
+// список. Скаляры снисходительны (число/bool трактуются как
+// строка-кандидат — прежнее поведение одиночной формы; строгая проверка
+// сломала бы некавыченные числоподобные ветки: 2.1, 2026). Ошибка —
+// только маппинг и не-скалярный элемент списка.
+func (b *BranchList) UnmarshalYAML(value *yaml.Node) error {
+	switch value.Kind {
+	case yaml.ScalarNode:
+		if value.Tag == "!!null" {
+			*b = nil
+			return nil
+		}
+		*b = BranchList(strings.Fields(value.Value))
+		return nil
+	case yaml.SequenceNode:
+		list := make(BranchList, 0, len(value.Content))
+		for _, item := range value.Content {
+			var s string
+			if err := item.Decode(&s); err != nil {
+				return fmt.Errorf("default-branch: элемент списка не скаляр: %w", err)
+			}
+			if s = strings.TrimSpace(s); s != "" {
+				list = append(list, s)
+			}
+		}
+		*b = list
+		return nil
+	default:
+		return fmt.Errorf("default-branch: ожидается строка или список веток")
+	}
+}
+
 // Manifest — манифест релиза release.yml (спека 5).
 type Manifest struct {
-	Release        string // имя релиза — итоговый тег образов и git-тегов
-	DefaultBranch  string // опц.: ветка по умолчанию для всех сервисов
-	FallbackBranch string // опц.: запасная ветка, если ветка сервиса не найдена
-	DefaultSuffix  string // опц.: суффикс тега исходных образов по умолчанию
-	Services       []Service
+	Release         string     // имя релиза — итоговый тег образов и git-тегов
+	DefaultBranches BranchList // опц.: ветки-кандидаты для всех сервисов; порядок — приоритет
+	DefaultSuffix   string     // опц.: суффикс тега исходных образов по умолчанию
+	Services        []Service
 }
 
 // Load читает манифест релиза (спека 5): файл → рендер шаблона → YAML →
@@ -99,9 +137,7 @@ func (m *Manifest) UnmarshalYAML(value *yaml.Node) error {
 		case "release":
 			err = val.Decode(&m.Release)
 		case "default-branch":
-			err = val.Decode(&m.DefaultBranch)
-		case "fallback-branch":
-			err = val.Decode(&m.FallbackBranch)
+			err = val.Decode(&m.DefaultBranches)
 		case "default-suffix":
 			err = val.Decode(&m.DefaultSuffix)
 		case "services":

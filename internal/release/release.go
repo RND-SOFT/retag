@@ -118,30 +118,33 @@ func (r *runner) service(ctx context.Context, svc manifest.Service) error {
 		return fmt.Errorf("service %s: %w", svc.Name, err)
 	}
 
-	branch := svc.Branch
-	if branch == "" {
-		branch = r.m.DefaultBranch
+	// Кандидаты ветки (спека 6.3): явная ветка сервиса перекрывает
+	// список целиком (одиночный кандидат — перебор вырожден); иначе —
+	// default-branch по порядку, приоритет — позицией.
+	candidates := manifest.BranchList{svc.Branch}
+	if svc.Branch == "" {
+		candidates = r.m.DefaultBranches
 	}
-	if branch == "" {
+	if len(candidates) == 0 {
 		return fmt.Errorf("service %s: ветка не задана (branch или default-branch)", svc.Name)
 	}
 
-	revision, err := r.gl.Revision(ctx, project, branch)
-	if err != nil {
-		// Fallback-ветка (спека 6.3): ветка сервиса (явная или
-		// default-branch) не найдена при существующем проекте — релиз
-		// продолжается с fallback-ветки; не найден проект или fallback
-		// не задан — ошибка как раньше.
-		var rnf *gitlab.RevisionNotFoundError
-		if r.m.FallbackBranch != "" && errors.As(err, &rnf) && !rnf.ProjectMissing {
-			r.lg.Warnf("There is no '%s' revision at %s, falling back to '%s'",
-				branch, project, r.m.FallbackBranch)
-			branch = r.m.FallbackBranch
-			revision, err = r.gl.Revision(ctx, project, branch)
+	var branch, revision string
+	for i, candidate := range candidates {
+		rev, err := r.gl.Revision(ctx, project, candidate)
+		if err == nil {
+			branch, revision = candidate, rev
+			break
 		}
-	}
-	if err != nil {
-		return fmt.Errorf("service %s: %w", svc.Name, err)
+		var rnf *gitlab.RevisionNotFoundError
+		if !errors.As(err, &rnf) || rnf.ProjectMissing || i == len(candidates)-1 {
+			// Не «ref не найден» (сеть, 5xx, отмена) — перебор бессмыслен;
+			// не найден проект — остальные кандидаты того же проекта тоже
+			// не существуют; последний кандидат — ошибка как раньше.
+			return fmt.Errorf("service %s: %w", svc.Name, err)
+		}
+		r.lg.Warnf("There is no '%s' revision at %s, trying '%s'",
+			candidate, project, candidates[i+1])
 	}
 
 	// Строка тега сервиса (спека 6.5): "<имя>, <ревизия>@<ветка>:".

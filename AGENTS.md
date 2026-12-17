@@ -34,6 +34,7 @@ This document provides guidelines for autonomous coding agents working on this r
 - Для работы используется методология и инструменты `OpenSpec`
 - Не делай ветки в рамках задачи если попросили работать в ветках
 - не делай `git commit` и `git add` без явного указания
+- Если комит попросят сделать, то его надо офорлять как `Conventional Commits` и использовать `Git Trailers`
 - При использовании команды `/review` обязательно читать все комментарии
 - когда делаешь правки в коментарии используй тот язык на котором написан коментарий
 - предпочитай Русский язык
@@ -65,3 +66,19 @@ This document provides guidelines for autonomous coding agents working on this r
 
 - **Language**: Go 1.27+
 - **Database**: No database
+
+## Conventional Commits
+
+При оформлении комита (при явном разрешении) используется соглашение [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/)
+
+[Git Trailers](https://git-scm.com/docs/git-interpret-trailers): 
+  - Блок в конце: Трейлеры должны идти последним абзацем коммита и обязательно отделяться от основного текста одной пустой строкой.
+  - Формат ключа: Ключ состоит из **ASCII-букв**, цифр и дефисов (-) без пробелов. Принято писать в стиле Capitalized-Kebab-Case (например, Signed-off-by).
+  - Разделитель: двоеточие и пробел `: `
+  - Многострочные значения: Значение может переноситься на следующую строку, если новая строка начинается с пробела или табуляции (RFC 822 folding)
+  - примеры ключей:
+    • Co-authored-by: — соавторство (нативно поддерживается GitHub и GitLab: добавляет аватарки соавторов к коммиту).
+    • Reviewed-by: — кто провел код-ревью.
+    • Tested-by: — кто протестировал патч.
+    • Reported-by: — кто нашел и зарепортил баг.
+    • Helped-by: / Suggested-by: — благодарность за подсказку или идею.
